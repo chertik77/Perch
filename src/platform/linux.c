@@ -208,9 +208,14 @@ static int read_cpu_ticks(SystemStats *stats)
   unsigned long long values[8] = {0};
   int count = 0;
   char *save = NULL;
-  char *token = strtok_r(line, " ", &save);
+  char *label = strtok_r(line, " ", &save);
 
-  token = strtok_r(NULL, " ", &save);
+  if (label == NULL || strcmp(label, "cpu") != 0)
+  {
+    return -1;
+  }
+
+  char *token = strtok_r(NULL, " ", &save);
 
   while (token != NULL && count < 8)
   {
