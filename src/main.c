@@ -1,8 +1,16 @@
 #include <libproc.h>
+#include <mach/mach_time.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
-// Turns a byte count into short text like "512B", "4.0K" or "1.5G"
+typedef struct CpuSample
+{
+  bool available;
+  unsigned long long ticks;
+} CpuSample;
+
 static void format_bytes(unsigned long long bytes, char *out, size_t out_size)
 {
   const char *units = "BKMGT";
@@ -25,7 +33,6 @@ static void format_bytes(unsigned long long bytes, char *out, size_t out_size)
   }
 }
 
-// Writes how much RAM the process uses into out, or "-" if macOS won't say
 static void read_memory(pid_t pid, char *out, size_t out_size)
 {
   struct proc_taskinfo task;
@@ -42,7 +49,38 @@ static void read_memory(pid_t pid, char *out, size_t out_size)
   }
 }
 
-static int print_process(pid_t pid)
+static CpuSample read_cpu(pid_t pid)
+{
+  CpuSample sample = {false, 0};
+  struct proc_taskinfo task;
+
+  int bytes = proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &task, sizeof(task));
+
+  if (bytes > 0)
+  {
+    sample.available = true;
+    sample.ticks = task.pti_total_user + task.pti_total_system;
+  }
+
+  return sample;
+}
+
+static void format_cpu(CpuSample before, CpuSample after,
+                       unsigned long long elapsed, char *out, size_t out_size)
+{
+  if (!before.available || !after.available || after.ticks < before.ticks)
+  {
+    snprintf(out, out_size, "-");
+    return;
+  }
+
+  double used = (double)(after.ticks - before.ticks);
+  double percent = 100.0 * used / (double)elapsed;
+
+  snprintf(out, out_size, "%.1f", percent);
+}
+
+static int print_process(pid_t pid, const char *cpu)
 {
   char memory[16];
 
@@ -57,7 +95,7 @@ static int print_process(pid_t pid)
     // Some names of the processes can be empty
     char *name = info.pbi_name[0] != '\0' ? info.pbi_name : info.pbi_comm;
 
-    printf("%7d  %8s  %s\n", pid, memory, name);
+    printf("%7d  %6s  %8s  %s\n", pid, cpu, memory, name);
     return EXIT_SUCCESS;
   }
 
@@ -68,7 +106,7 @@ static int print_process(pid_t pid)
 
   if (bytes > 0)
   {
-    printf("%7d  %8s  %s\n", pid, memory, short_info.pbsi_comm);
+    printf("%7d  %6s  %8s  %s\n", pid, cpu, memory, short_info.pbsi_comm);
     return EXIT_SUCCESS;
   }
 
@@ -77,8 +115,6 @@ static int print_process(pid_t pid)
 
 int main(void)
 {
-  // sizeof gives an unsigned size_t; keep it as an int once so the math
-  // below never mixes signed and unsigned numbers.
   int pid_size = sizeof(pid_t);
 
   int bytes_needed = proc_listpids(PROC_ALL_PIDS, 0, NULL, 0);
@@ -111,13 +147,37 @@ int main(void)
 
   int count = bytes_filled / pid_size;
 
-  int skipped = 0;
+  CpuSample *first = calloc(count, sizeof(CpuSample));
 
-  printf("%7s  %8s  %s\n", "PID", "MEMORY", "NAME");
+  if (first == NULL)
+  {
+    perror("calloc");
+    free(pids);
+    return EXIT_FAILURE;
+  }
+
+  unsigned long long started = mach_absolute_time();
 
   for (int i = 0; i < count; i++)
   {
-    if (print_process(pids[i]) != 0)
+    first[i] = read_cpu(pids[i]);
+  }
+
+  sleep(1);
+
+  unsigned long long elapsed = mach_absolute_time() - started;
+
+  int skipped = 0;
+
+  printf("%7s  %6s  %8s  %s\n", "PID", "CPU%", "MEMORY", "NAME");
+
+  for (int i = 0; i < count; i++)
+  {
+    char cpu[16];
+
+    format_cpu(first[i], read_cpu(pids[i]), elapsed, cpu, sizeof(cpu));
+
+    if (print_process(pids[i], cpu) != 0)
     {
       skipped++;
     }
@@ -125,6 +185,7 @@ int main(void)
 
   printf("%d processes, %d skipped\n", count, skipped);
 
+  free(first);
   free(pids);
   return EXIT_SUCCESS;
 }
