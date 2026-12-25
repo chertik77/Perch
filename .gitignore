@@ -1,0 +1,6 @@
+procman
+*.o
+*.dSYM/
+.DS_Store
+.vscode/
+.idea/
