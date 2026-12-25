@@ -15,7 +15,9 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install Tools
-        run: brew install clang-format llvm
+        run: |
+          pipx install clang-format==23.1.8
+          pipx install clang-tidy==23.1.8
 
       - name: Lint, Build and Verify Formatting
         run: make check
