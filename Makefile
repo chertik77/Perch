@@ -5,7 +5,7 @@ WARNINGS = -Wall -Wextra -Wpedantic -Wshadow -Wmissing-prototypes \
 
 CFLAGS = -std=c17 $(WARNINGS) -Werror -g
 
-BIN = perch
+BIN = processik
 SRC = $(wildcard src/*.c)
 
 CLANG_FORMAT = clang-format
