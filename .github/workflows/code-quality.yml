@@ -7,20 +7,34 @@ on:
     branches: ["main"]
 
 jobs:
-  check:
+  standards:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Install clang-format
+        run: pipx install clang-format==23.1.8
+
+      - name: Verify Code Formatting
+        run: clang-format --dry-run --Werror src/*.[ch]
+
+      - name: Enforce Conventional Commits
+        uses: webiny/action-conventional-commits@v1.4.2
+
+  build:
     runs-on: macos-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
-      - name: Install Tools
-        run: |
-          pipx install clang-format==23.1.8
-          pipx install clang-tidy==23.1.8
+      - name: Install clang-tidy
+        run: pipx install clang-tidy==23.1.8
 
-      - name: Lint, Build and Verify Formatting
-        run: make check
+      - name: Run Linter
+        run: make lint
 
-      - name: Enforce Conventional Commits
-        uses: webiny/action-conventional-commits@v1.4.2
+      - name: Build
+        run: make
