@@ -57,7 +57,13 @@ jobs:
         run: make check CC=${{ matrix.cc }}
 
       - name: Run
-        run: ./build/processik
+        run: |
+          ./build/processik
+          ./build/processik --version
+          ./build/processik --help
+          status=0
+          ./build/processik --bogus || status=$?
+          test "$status" -eq 2
 
       - name: Run with Sanitizers
         run: |

@@ -15,6 +15,9 @@ DEPFLAGS  = -MMD -MP
 
 UNAME = $(shell uname -s)
 
+VERSION   = 0.1.0
+CPPFLAGS += -DPROCESSIK_VERSION=\"$(VERSION)\"
+
 BUILD = build
 BIN   = $(BUILD)/processik
 

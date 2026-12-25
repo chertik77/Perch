@@ -3,6 +3,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "cli.h"
 #include "platform/platform.h"
 #include "process.h"
 #include "table.h"
@@ -15,8 +16,28 @@ static unsigned long long now_ns(void)
   return (now.tv_sec * 1000000000ULL) + now.tv_nsec;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+  CliAction action = cli_parse(argc, argv);
+
+  if (action == CLI_HELP)
+  {
+    cli_print_help(stdout);
+    return EXIT_SUCCESS;
+  }
+
+  if (action == CLI_VERSION)
+  {
+    cli_print_version();
+    return EXIT_SUCCESS;
+  }
+
+  if (action == CLI_ERROR)
+  {
+    fprintf(stderr, "Try 'processik --help' for more information.\n");
+    return CLI_EXIT_USAGE;
+  }
+
   if (platform_init() != 0)
   {
     fprintf(stderr, "processik: failed to initialise the platform\n");
