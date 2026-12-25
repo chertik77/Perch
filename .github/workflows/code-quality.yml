@@ -1,0 +1,24 @@
+name: Code Quality & Standards Check
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  check:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Install Tools
+        run: brew install clang-format llvm
+
+      - name: Lint, Build and Verify Formatting
+        run: make check
+
+      - name: Enforce Conventional Commits
+        uses: webiny/action-conventional-commits@v1.4.2

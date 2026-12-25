@@ -33,6 +33,10 @@ static int print_process(pid_t pid)
 
 int main(void)
 {
+  // sizeof gives an unsigned size_t; keep it as an int once so the math
+  // below never mixes signed and unsigned numbers.
+  int pid_size = sizeof(pid_t);
+
   int bytes_needed = proc_listpids(PROC_ALL_PIDS, 0, NULL, 0);
 
   if (bytes_needed <= 0)
@@ -42,18 +46,17 @@ int main(void)
   }
 
   // Bytes needed plus new possible processes
-  int capacity = bytes_needed / sizeof(pid_t) + 64;
+  int capacity = (bytes_needed / pid_size) + 64;
 
-  pid_t *pids = malloc(capacity * sizeof(pid_t));
+  pid_t *pids = calloc(capacity, sizeof(pid_t));
 
   if (pids == NULL)
   {
-    perror("malloc");
+    perror("calloc");
     return EXIT_FAILURE;
   }
 
-  int bytes_filled = proc_listpids(PROC_ALL_PIDS, 0, pids,
-                                   capacity * sizeof(pid_t));
+  int bytes_filled = proc_listpids(PROC_ALL_PIDS, 0, pids, capacity * pid_size);
 
   if (bytes_filled <= 0)
   {
@@ -62,7 +65,7 @@ int main(void)
     return EXIT_FAILURE;
   }
 
-  int count = bytes_filled / sizeof(pid_t);
+  int count = bytes_filled / pid_size;
 
   int skipped = 0;
 
