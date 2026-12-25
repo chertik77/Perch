@@ -61,8 +61,13 @@ jobs:
           ./build/processik
           ./build/processik --version
           ./build/processik --help
+          ./build/processik --sort memory
+          ./build/processik -s name
           status=0
           ./build/processik --bogus || status=$?
+          test "$status" -eq 2
+          status=0
+          ./build/processik --sort size || status=$?
           test "$status" -eq 2
 
       - name: Run with Sanitizers

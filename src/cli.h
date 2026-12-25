@@ -3,6 +3,8 @@
 
 #include <stdio.h>
 
+#include "sort.h"
+
 #define CLI_EXIT_USAGE 2
 
 typedef enum CliAction
@@ -13,7 +15,12 @@ typedef enum CliAction
   CLI_ERROR,
 } CliAction;
 
-CliAction cli_parse(int argc, char **argv);
+typedef struct CliOptions
+{
+  SortKey sort_key;
+} CliOptions;
+
+CliAction cli_parse(int argc, char **argv, CliOptions *options);
 
 void cli_print_help(FILE *stream);
 

@@ -6,6 +6,7 @@
 #include "cli.h"
 #include "platform/platform.h"
 #include "process.h"
+#include "sort.h"
 #include "table.h"
 
 static unsigned long long now_ns(void)
@@ -18,7 +19,8 @@ static unsigned long long now_ns(void)
 
 int main(int argc, char **argv)
 {
-  CliAction action = cli_parse(argc, argv);
+  CliOptions options;
+  CliAction action = cli_parse(argc, argv, &options);
 
   if (action == CLI_HELP)
   {
@@ -56,6 +58,7 @@ int main(int argc, char **argv)
   sleep(1);
 
   process_list_refresh(&list, now_ns() - started);
+  process_list_sort(&list, options.sort_key);
   table_print(&list);
   process_list_free(&list);
   return EXIT_SUCCESS;

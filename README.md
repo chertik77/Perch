@@ -37,6 +37,11 @@ your machine and how much CPU and memory each process uses, on macOS and Linux.
   Resident memory — the RAM a process actually occupies — shown in
   human-readable units such as `4.0K`, `65.3M` or `1.5G`.
 
+- **Sorting:**
+  Order the list by CPU (the default, busiest first), memory, PID or name.
+  Processes whose usage the system won't report always sort last, and ties
+  are broken by PID so the order is stable.
+
 - **Cross-Platform Core:**
   Everything OS-specific lives behind a small platform interface, so the
   process model, CPU math and output are shared between macOS and Linux and
@@ -75,8 +80,15 @@ Usage: processik [options]
 Show running processes with their CPU and memory usage.
 
 Options:
-  -h, --help     Show this help and exit
-  -V, --version  Show the version and exit
+  -s, --sort KEY  Sort by cpu (default), memory, pid or name
+  -h, --help      Show this help and exit
+  -V, --version   Show the version and exit
+```
+
+```sh
+processik                 # busiest processes first
+processik --sort memory   # biggest memory users first
+processik -s name         # alphabetical
 ```
 
 On macOS the kernel only reports CPU and memory for your own processes, so
@@ -103,6 +115,7 @@ src/
 ├── main.c           entry point
 ├── cli.c            command-line options
 ├── process.c        process model and CPU usage
+├── sort.c           sorting by CPU, memory, PID or name
 ├── table.c          table output
 ├── format.c         human-readable sizes
 └── platform/
@@ -115,7 +128,7 @@ src/
 
 - [x] List processes with PID, CPU and memory usage
 - [x] macOS and Linux support
-- [ ] Sort processes by resource consumption
+- [x] Sort processes by resource consumption
 - [ ] Kill and pause processes
 - [ ] Interactive full-screen interface
 - [ ] Track resource usage over time
