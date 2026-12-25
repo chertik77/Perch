@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #include "cli.h"
 #include "clock.h"
@@ -7,6 +8,7 @@
 #include "process.h"
 #include "sort.h"
 #include "table.h"
+#include "ui/app.h"
 
 static int print_snapshot(SortKey sort_key)
 {
@@ -70,5 +72,16 @@ int main(int argc, char **argv)
     return EXIT_FAILURE;
   }
 
-  return print_snapshot(options.sort_key);
+  if (options.once || !isatty(STDOUT_FILENO))
+  {
+    return print_snapshot(options.sort_key);
+  }
+
+  if (app_run(options.sort_key) != 0)
+  {
+    fprintf(stderr, "processik: failed to open the terminal\n");
+    return EXIT_FAILURE;
+  }
+
+  return EXIT_SUCCESS;
 }

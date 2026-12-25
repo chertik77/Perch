@@ -10,7 +10,7 @@ endif
 
 OPTFLAGS ?= -O2 -g
 CFLAGS    = -std=c17 $(WARNINGS) -Werror $(OPTFLAGS)
-CPPFLAGS  = -Isrc
+CPPFLAGS  = -Isrc -isystem vendor/termbox2 -DTB_OPT_ATTR_W=32
 DEPFLAGS  = -MMD -MP
 
 UNAME = $(shell uname -s)
@@ -21,12 +21,13 @@ CPPFLAGS += -DPROCESSIK_VERSION=\"$(VERSION)\"
 BUILD = build
 BIN   = $(BUILD)/processik
 
-SRC = $(wildcard src/*.c)
-HDR = $(wildcard src/*.h src/platform/*.h)
-ALL = $(wildcard src/*.c src/platform/*.c) $(HDR)
+SRC = $(wildcard src/*.c src/ui/*.c)
+HDR = $(wildcard src/*.h src/platform/*.h src/ui/*.h)
+ALL = $(wildcard src/*.c src/platform/*.c src/ui/*.c) $(HDR)
 
 ifeq ($(UNAME),Darwin)
-  SRC += src/platform/darwin.c
+  SRC      += src/platform/darwin.c
+  CPPFLAGS += -D_DARWIN_C_SOURCE
 endif
 
 ifeq ($(UNAME),Linux)
@@ -34,7 +35,8 @@ ifeq ($(UNAME),Linux)
   CPPFLAGS += -D_DEFAULT_SOURCE
 endif
 
-OBJ = $(SRC:src/%.c=$(BUILD)/%.o)
+OBJ  = $(SRC:src/%.c=$(BUILD)/%.o)
+LINT = $(filter-out src/ui/termbox.c,$(SRC))
 DEP = $(OBJ:.o=.d)
 
 PREFIX ?= /usr/local
@@ -85,7 +87,7 @@ format:
 	$(CLANG_FORMAT) -i $(ALL)
 
 lint:
-	$(CLANG_TIDY) --quiet $(SRC) -- $(TIDY_FLAGS)
+	$(CLANG_TIDY) --quiet $(LINT) -- $(TIDY_FLAGS)
 
 check: lint $(BIN)
 	$(CLANG_FORMAT) --dry-run --Werror $(ALL)

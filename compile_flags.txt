@@ -1,5 +1,9 @@
 -std=c17
 -Isrc
+-isystem
+vendor/termbox2
+-DTB_OPT_ATTR_W=32
+-D_DARWIN_C_SOURCE
 -Wall
 -Wextra
 -Wpedantic

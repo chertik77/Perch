@@ -11,14 +11,16 @@ static const struct option long_options[] = {
     {"help", no_argument, NULL, 'h'},
     {"version", no_argument, NULL, 'V'},
     {"sort", required_argument, NULL, 's'},
+    {"once", no_argument, NULL, 'o'},
     {NULL, 0, NULL, 0},
 };
 
 CliAction cli_parse(int argc, char **argv, CliOptions *options)
 {
   options->sort_key = SORT_CPU;
+  options->once = false;
 
-  int option = getopt_long(argc, argv, "hVs:", long_options, NULL);
+  int option = getopt_long(argc, argv, "hVos:", long_options, NULL);
 
   while (option != -1)
   {
@@ -35,11 +37,14 @@ CliAction cli_parse(int argc, char **argv, CliOptions *options)
           return CLI_ERROR;
         }
         break;
+      case 'o':
+        options->once = true;
+        break;
       default:
         return CLI_ERROR;
     }
 
-    option = getopt_long(argc, argv, "hVs:", long_options, NULL);
+    option = getopt_long(argc, argv, "hVos:", long_options, NULL);
   }
 
   if (optind < argc)
@@ -56,9 +61,12 @@ void cli_print_help(FILE *stream)
   fputs("Usage: processik [options]\n"
         "\n"
         "Show running processes with their CPU and memory usage.\n"
+        "Opens an interactive view in a terminal, or prints a table when\n"
+        "the output is piped.\n"
         "\n"
         "Options:\n"
         "  -s, --sort KEY  Sort by cpu (default), memory, pid or name\n"
+        "  -o, --once      Print one snapshot as a table and exit\n"
         "  -h, --help      Show this help and exit\n"
         "  -V, --version   Show the version and exit\n",
         stream);

@@ -1,0 +1,29 @@
+#ifndef PROCESSIK_VIEW_H
+#define PROCESSIK_VIEW_H
+
+#include <stdbool.h>
+
+#include "process.h"
+#include "sort.h"
+#include "system.h"
+
+#define VIEW_HISTORY_SIZE 32
+
+typedef struct ViewState
+{
+  const ProcessList *processes;
+  SystemStats system;
+  double cpu_history[VIEW_HISTORY_SIZE];
+  int history_count;
+  SortKey sort_key;
+  int selected;
+  int scroll;
+  int frame;
+  bool loading;
+} ViewState;
+
+void view_draw(ViewState *state);
+
+int view_page_size(void);
+
+#endif
