@@ -12,15 +12,33 @@ your machine and how much CPU and memory each process uses, on macOS and Linux.
 </div>
 
 ```
-    PID    CPU%    MEMORY  NAME
-   1262     6.6     65.3M  Terminal
-   1490     5.6    295.2M  Safari
-   1088     1.2     34.3M  Finder
-    912     0.4      2.6M  zsh
-    630       -         -  WindowServer
+  ◆ processik  8 cores                                                        ⠸ live
+
+  ╭─ CPU ───────────────────╮ ╭─ Memory ────────────────╮ ╭─ Processes ─────────────╮
+  │ 23.7%               ▂▃▃ │ │ 6.2G                    │ │ 510                     │
+  │ all cores               │ │ of 8.0G · 78% used      │ │ sorted by CPU           │
+  │ █████▍                  │ │ ██████████████████▋     │ │  4 running   1 stopped  │
+  ╰─────────────────────────╯ ╰─────────────────────────╯ ╰─────────────────────────╯
+
+  ╭─────────────────────────────────────────────────────────────────────────────────╮
+  │     PID  Name                      Status       CPU ↓                    Memory │
+  │─────────────────────────────────────────────────────────────────────────────────│
+  │▎   1490  Safari                    ● running    ██▌         24.8%        295.2M │
+  │    1262  Terminal                  ● sleeping   ▋            6.6%         65.3M │
+  │    1088  Finder                    ● sleeping   ▏            1.2%         34.3M │
+  │     912  zsh                       ● sleeping                0.4%          2.6M │
+  ╰─────────────────────────────────────────────────────────────────────────────────╯
+   ↑↓  move    s  sort    q  quit                                            1 / 510
 ```
 
 ## Features
+
+- **Interactive View:**
+  A live dashboard in the terminal, styled after shadcn/ui's zinc theme:
+  system CPU with a usage history sparkline, memory in use, process counts and
+  a scrollable process table that refreshes every 1.5 seconds and keeps your
+  selection on the same process. Falls back to 256 colours when the terminal
+  has no true colour.
 
 - **Process Listing:**
   Every running process with its PID and name, read straight from the
@@ -76,21 +94,33 @@ Remove it again with `make uninstall` (using the same `PREFIX`).
 Usage: processik [options]
 
 Show running processes with their CPU and memory usage.
+Opens an interactive view in a terminal, or prints a table when
+the output is piped.
 
 Options:
   -s, --sort KEY  Sort by cpu (default), memory, pid or name
+  -o, --once      Print one snapshot as a table and exit
   -h, --help      Show this help and exit
   -V, --version   Show the version and exit
 ```
 
 ```sh
-processik                 # busiest processes first
-processik --sort memory   # biggest memory users first
-processik -s name         # alphabetical
+processik                 # interactive view, busiest processes first
+processik --sort memory   # start sorted by memory
+processik --once -s name  # print one alphabetical snapshot
+processik | head          # piped output is always a snapshot
 ```
 
+| Key                     | Action                                 |
+| ----------------------- | -------------------------------------- |
+| `↑` `↓` or `j` `k`      | Move the selection                     |
+| `PgUp` `PgDn`           | Move by a page                         |
+| `Home` `End` or `g` `G` | Jump to the first or last process      |
+| `s`                     | Cycle the sort: CPU, memory, PID, name |
+| `q` or `Esc`            | Quit                                   |
+
 On macOS the kernel only reports CPU and memory for your own processes, so
-other users' processes show `-`. Run `sudo processik` to see everything. Linux
+other users' processes show `—` (or `-` in a snapshot). Run `sudo processik` to see everything. Linux
 shows every process without extra permissions.
 
 ## Development
@@ -110,16 +140,26 @@ Formatting and linting use clang-format and clang-tidy 23
 
 ```
 src/
-├── main.c           entry point
+├── main.c           entry point: interactive view or snapshot
 ├── cli.c            command-line options
 ├── process.c        process model and CPU usage
+├── system.c         system-wide CPU usage
 ├── sort.c           sorting by CPU, memory, PID or name
-├── table.c          table output
+├── table.c          snapshot table output
 ├── format.c         human-readable sizes
-└── platform/
-    ├── platform.h   interface each operating system implements
-    ├── darwin.c     macOS, via libproc
-    └── linux.c      Linux, via /proc
+├── clock.c          monotonic time and sleeping
+├── platform/
+│   ├── platform.h   interface each operating system implements
+│   ├── darwin.c     macOS, via libproc and Mach
+│   └── linux.c      Linux, via /proc
+└── ui/
+    ├── app.c        event loop, sampling and key handling
+    ├── view.c       screen layout: header, cards, table, footer
+    ├── draw.c       widgets: cards, progress bars, sparklines, badges
+    ├── theme.h      colour palette
+    └── termbox.c    builds the vendored termbox2 library
+vendor/
+└── termbox2/        terminal library (MIT), github.com/termbox/termbox2
 ```
 
 ## Languages and Tools
