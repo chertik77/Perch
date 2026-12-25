@@ -2,9 +2,12 @@
 #define PROCESSIK_PLATFORM_H
 
 #include "process.h"
+#include "system.h"
 
 int platform_init(void);
 
 int platform_list_processes(ProcessList *list);
+
+int platform_read_system(SystemStats *stats);
 
 #endif

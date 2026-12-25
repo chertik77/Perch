@@ -10,6 +10,7 @@ typedef struct Process
 {
   pid_t pid;
   char name[PROCESS_NAME_SIZE];
+  char state;
   bool has_usage;
   unsigned long long cpu_time_ns;
   unsigned long long memory_bytes;

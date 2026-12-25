@@ -6,12 +6,14 @@
 
 #include "platform/platform.h"
 
+#define STAT_STATE_FIELD 3
 #define STAT_UTIME_FIELD 14
 #define STAT_STIME_FIELD 15
 #define STAT_RSS_FIELD   24
 
 static unsigned long long ns_per_tick;
 static unsigned long long page_size;
+static int cpu_count;
 
 int platform_init(void)
 {
@@ -25,6 +27,7 @@ int platform_init(void)
 
   ns_per_tick = 1000000000ULL / (unsigned long long)ticks_per_second;
   page_size = (unsigned long long)bytes_per_page;
+  cpu_count = (int)sysconf(_SC_NPROCESSORS_ONLN);
   return 0;
 }
 
@@ -83,6 +86,7 @@ static void read_usage(Process *process)
   char line[1024];
 
   process->has_usage = false;
+  process->state = '?';
   snprintf(path, sizeof(path), "/proc/%d/stat", process->pid);
 
   if (read_line(path, line, sizeof(line)) != 0)
@@ -99,13 +103,17 @@ static void read_usage(Process *process)
 
   unsigned long long utime = 0;
   unsigned long long stime = 0;
-  int field = 3;
+  int field = STAT_STATE_FIELD;
   char *save = NULL;
   char *token = strtok_r(after_name + 1, " ", &save);
 
   while (token != NULL)
   {
-    if (field == STAT_UTIME_FIELD)
+    if (field == STAT_STATE_FIELD)
+    {
+      process->state = token[0];
+    }
+    else if (field == STAT_UTIME_FIELD)
     {
       utime = strtoull(token, NULL, 10);
     }
@@ -185,5 +193,90 @@ int platform_list_processes(ProcessList *list)
   }
 
   closedir(proc);
+  return 0;
+}
+
+static int read_cpu_ticks(SystemStats *stats)
+{
+  char line[512];
+
+  if (read_line("/proc/stat", line, sizeof(line)) != 0)
+  {
+    return -1;
+  }
+
+  unsigned long long values[8] = {0};
+  int count = 0;
+  char *save = NULL;
+  char *token = strtok_r(line, " ", &save);
+
+  token = strtok_r(NULL, " ", &save);
+
+  while (token != NULL && count < 8)
+  {
+    values[count] = strtoull(token, NULL, 10);
+    count++;
+    token = strtok_r(NULL, " ", &save);
+  }
+
+  if (count < 4)
+  {
+    return -1;
+  }
+
+  unsigned long long idle = values[3] + values[4];
+  unsigned long long busy =
+      values[0] + values[1] + values[2] + values[5] + values[6] + values[7];
+
+  stats->cpu_busy_ticks = busy;
+  stats->cpu_total_ticks = busy + idle;
+  return 0;
+}
+
+static int read_memory(SystemStats *stats)
+{
+  FILE *file = fopen("/proc/meminfo", "r");
+
+  if (file == NULL)
+  {
+    return -1;
+  }
+
+  char line[256];
+  unsigned long long total_kb = 0;
+  unsigned long long available_kb = 0;
+
+  while (fgets(line, sizeof(line), file) != NULL)
+  {
+    if (strncmp(line, "MemTotal:", 9) == 0)
+    {
+      total_kb = strtoull(line + 9, NULL, 10);
+    }
+    else if (strncmp(line, "MemAvailable:", 13) == 0)
+    {
+      available_kb = strtoull(line + 13, NULL, 10);
+    }
+  }
+
+  fclose(file);
+
+  if (total_kb == 0 || available_kb > total_kb)
+  {
+    return -1;
+  }
+
+  stats->memory_total_bytes = total_kb * 1024;
+  stats->memory_used_bytes = (total_kb - available_kb) * 1024;
+  return 0;
+}
+
+int platform_read_system(SystemStats *stats)
+{
+  if (read_cpu_ticks(stats) != 0 || read_memory(stats) != 0)
+  {
+    return -1;
+  }
+
+  stats->cpu_count = cpu_count;
   return 0;
 }

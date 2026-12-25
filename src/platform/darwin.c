@@ -1,11 +1,19 @@
 #include <libproc.h>
+#include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/proc.h>
+#include <sys/sysctl.h>
+#include <unistd.h>
 
 #include "platform/platform.h"
 
 static mach_timebase_info_data_t timebase;
+static mach_port_t host;
+static unsigned long long page_size;
+static unsigned long long memory_total;
+static int cpu_count;
 
 int platform_init(void)
 {
@@ -14,7 +22,40 @@ int platform_init(void)
     return -1;
   }
 
+  size_t length = sizeof(memory_total);
+
+  if (sysctlbyname("hw.memsize", &memory_total, &length, NULL, 0) != 0)
+  {
+    return -1;
+  }
+
+  vm_size_t host_page = 0;
+
+  host = mach_host_self();
+
+  if (host_page_size(host, &host_page) != KERN_SUCCESS)
+  {
+    return -1;
+  }
+
+  page_size = host_page;
+  cpu_count = (int)sysconf(_SC_NPROCESSORS_ONLN);
   return 0;
+}
+
+static char state_from_status(unsigned int status)
+{
+  if (status == SSTOP)
+  {
+    return 'T';
+  }
+
+  if (status == SZOMB)
+  {
+    return 'Z';
+  }
+
+  return '?';
 }
 
 static int read_name(pid_t pid, Process *process)
@@ -29,6 +70,7 @@ static int read_name(pid_t pid, Process *process)
     char *name = info.pbi_name[0] != '\0' ? info.pbi_name : info.pbi_comm;
 
     snprintf(process->name, sizeof(process->name), "%s", name);
+    process->state = state_from_status(info.pbi_status);
     return 0;
   }
 
@@ -40,6 +82,7 @@ static int read_name(pid_t pid, Process *process)
   if (bytes > 0)
   {
     snprintf(process->name, sizeof(process->name), "%s", short_info.pbsi_comm);
+    process->state = state_from_status(short_info.pbsi_status);
     return 0;
   }
 
@@ -64,6 +107,11 @@ static void read_usage(Process *process)
   process->has_usage = true;
   process->cpu_time_ns = ticks * timebase.numer / timebase.denom;
   process->memory_bytes = task.pti_resident_size;
+
+  if (process->state == '?')
+  {
+    process->state = task.pti_numrunning > 0 ? 'R' : 'S';
+  }
 }
 
 int platform_list_processes(ProcessList *list)
@@ -122,5 +170,44 @@ int platform_list_processes(ProcessList *list)
   }
 
   free(pids);
+  return 0;
+}
+
+int platform_read_system(SystemStats *stats)
+{
+  host_cpu_load_info_data_t load;
+  mach_msg_type_number_t count = HOST_CPU_LOAD_INFO_COUNT;
+
+  if (host_statistics(host, HOST_CPU_LOAD_INFO, (host_info_t)&load, &count) !=
+      KERN_SUCCESS)
+  {
+    return -1;
+  }
+
+  unsigned long long busy = (unsigned long long)load.cpu_ticks[CPU_STATE_USER] +
+                            load.cpu_ticks[CPU_STATE_SYSTEM] +
+                            load.cpu_ticks[CPU_STATE_NICE];
+
+  stats->cpu_busy_ticks = busy;
+  stats->cpu_total_ticks = busy + load.cpu_ticks[CPU_STATE_IDLE];
+
+  vm_statistics64_data_t vm;
+
+  count = HOST_VM_INFO64_COUNT;
+
+  if (host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&vm, &count) !=
+      KERN_SUCCESS)
+  {
+    return -1;
+  }
+
+  unsigned long long app_pages =
+      (unsigned long long)vm.internal_page_count - vm.purgeable_count;
+  unsigned long long used_pages =
+      app_pages + vm.wire_count + vm.compressor_page_count;
+
+  stats->memory_used_bytes = used_pages * page_size;
+  stats->memory_total_bytes = memory_total;
+  stats->cpu_count = cpu_count;
   return 0;
 }
