@@ -1,16 +1,41 @@
 name: Code Quality & Standards Check
 
 on:
+  push:
+    branches: ["main"]
   pull_request:
     branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
-    runs-on: macos-latest
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64 (gcc)
+            os: ubuntu-24.04
+            cc: gcc
+          - name: Linux x86_64 (clang)
+            os: ubuntu-24.04
+            cc: clang
+          - name: macOS arm64 (clang)
+            os: macos-latest
+            cc: clang
+          - name: macOS x86_64 (clang)
+            os: macos-15-intel
+            cc: clang
 
     steps:
       - name: Checkout Repository
@@ -21,8 +46,42 @@ jobs:
           pipx install clang-format==23.1.8
           pipx install clang-tidy==23.1.8
 
+      - name: Allow AddressSanitizer on Linux
+        if: runner.os == 'Linux'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Show Environment
+        run: |
+          uname -a
+          ${{ matrix.cc }} --version
+          make --version | head -n 1
+
       - name: Lint, Build and Verify Formatting
-        run: make check
+        run: make check CC=${{ matrix.cc }}
+
+      - name: Run
+        run: ./build/processik
+
+      - name: Run with Sanitizers
+        run: |
+          make debug CC=${{ matrix.cc }}
+          ./build/debug/processik
+
+      - name: Install and Uninstall
+        run: |
+          make install CC=${{ matrix.cc }} DESTDIR="$RUNNER_TEMP/stage"
+          "$RUNNER_TEMP/stage/usr/local/bin/processik" > /dev/null
+          make uninstall DESTDIR="$RUNNER_TEMP/stage"
+          test ! -e "$RUNNER_TEMP/stage/usr/local/bin/processik"
+
+  commits:
+    name: Conventional Commits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
 
       - name: Enforce Conventional Commits
         uses: webiny/action-conventional-commits@v1.4.2
