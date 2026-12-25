@@ -395,7 +395,27 @@ static void draw_footer(const ViewState *state, int width, int height)
 
   x += draw_key_hint(x, y, "\u2191\u2193", "move");
   x += draw_key_hint(x, y, "s", "sort");
-  draw_key_hint(x, y, "q", "quit");
+  x += draw_key_hint(x, y, "p", "pause");
+  x += draw_key_hint(x, y, "q", "quit");
+
+  if (state->notice[0] != '\0')
+  {
+    uint32_t color = state->notice_is_error ? THEME_RED : THEME_GREEN;
+    int available = width - 3 - (x + 2);
+    int notice_width = draw_text_width(state->notice);
+
+    if (notice_width > available)
+    {
+      notice_width = available;
+    }
+
+    int notice_x = width - 3 - notice_width;
+
+    draw_dot(notice_x - 2, y, color, THEME_BACKGROUND);
+    draw_text(notice_x, y, notice_width, THEME_MUTED, THEME_BACKGROUND,
+              state->notice);
+    return;
+  }
 
   if (state->loading || state->processes->count == 0)
   {

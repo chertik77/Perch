@@ -28,7 +28,7 @@ your machine and how much CPU and memory each process uses, on macOS and Linux.
   │    1088  Finder                    ● sleeping   ▏            1.2%         34.3M │
   │     912  zsh                       ● sleeping                0.4%          2.6M │
   ╰─────────────────────────────────────────────────────────────────────────────────╯
-   ↑↓  move    s  sort    q  quit                                            1 / 510
+   ↑↓  move    s  sort    p  pause    q  quit                                1 / 510
 ```
 
 ## Features
@@ -117,6 +117,7 @@ processik | head          # piped output is always a snapshot
 | `PgUp` `PgDn`           | Move by a page                         |
 | `Home` `End` or `g` `G` | Jump to the first or last process      |
 | `s`                     | Cycle the sort: CPU, memory, PID, name |
+| `p`                     | Pause or resume the selected process   |
 | `q` or `Esc`            | Quit                                   |
 
 On macOS the kernel only reports CPU and memory for your own processes, so
@@ -145,6 +146,7 @@ src/
 ├── process.c        process model and CPU usage
 ├── system.c         system-wide CPU usage
 ├── sort.c           sorting by CPU, memory, PID or name
+├── control.c        pausing and resuming processes with signals
 ├── table.c          snapshot table output
 ├── format.c         human-readable sizes
 ├── clock.c          monotonic time and sleeping

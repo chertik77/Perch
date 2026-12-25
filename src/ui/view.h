@@ -8,6 +8,7 @@
 #include "system.h"
 
 #define VIEW_HISTORY_SIZE 32
+#define VIEW_NOTICE_SIZE  96
 
 typedef struct ViewState
 {
@@ -20,6 +21,8 @@ typedef struct ViewState
   int scroll;
   int frame;
   bool loading;
+  char notice[VIEW_NOTICE_SIZE];
+  bool notice_is_error;
 } ViewState;
 
 void view_draw(ViewState *state);

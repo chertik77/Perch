@@ -1,11 +1,13 @@
 #include "ui/app.h"
 
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <termbox2.h>
 
 #include "clock.h"
+#include "control.h"
 #include "platform/platform.h"
 #include "process.h"
 #include "system.h"
@@ -15,6 +17,7 @@
 #define FIRST_SAMPLE_NS 1000000000ULL
 #define REFRESH_NS      1500000000ULL
 #define FRAME_MS        80
+#define NOTICE_NS       3000000000ULL
 
 typedef struct App
 {
@@ -22,6 +25,7 @@ typedef struct App
   ViewState view;
   unsigned long long sampled_at;
   unsigned long long next_sample_at;
+  unsigned long long notice_until;
   bool running;
 } App;
 
@@ -133,6 +137,38 @@ static void cycle_sort(App *app)
   app->view.scroll = 0;
 }
 
+static void toggle_pause(App *app)
+{
+  if (app->view.loading || app->view.selected >= app->processes.count)
+  {
+    return;
+  }
+
+  Process *process = &app->processes.items[app->view.selected];
+  bool paused = process->state == 'T';
+  const char *verb = paused ? "resume" : "pause";
+  int error =
+      control_send(process->pid, paused ? CONTROL_RESUME : CONTROL_PAUSE);
+
+  if (error == 0)
+  {
+    process->state = paused ? 'S' : 'T';
+    snprintf(app->view.notice, sizeof(app->view.notice), "%s %s (PID %d)",
+             paused ? "Resumed" : "Paused", process->name, process->pid);
+  }
+  else
+  {
+    const char *reason =
+        error == CONTROL_PROTECTED ? "protected process" : strerror(error);
+
+    snprintf(app->view.notice, sizeof(app->view.notice), "Can't %s %s: %s",
+             verb, process->name, reason);
+  }
+
+  app->view.notice_is_error = error != 0;
+  app->notice_until = clock_now_ns() + NOTICE_NS;
+}
+
 static void handle_key(App *app, const struct tb_event *event)
 {
   uint32_t ch = event->ch;
@@ -170,6 +206,10 @@ static void handle_key(App *app, const struct tb_event *event)
   else if (ch == 's')
   {
     cycle_sort(app);
+  }
+  else if (ch == 'p')
+  {
+    toggle_pause(app);
   }
 }
 
@@ -221,6 +261,12 @@ int app_run(SortKey sort_key)
 
       sample(&app);
       app.next_sample_at = now + (first ? FIRST_SAMPLE_NS : REFRESH_NS);
+    }
+
+    if (app.notice_until != 0 && now >= app.notice_until)
+    {
+      app.view.notice[0] = '\0';
+      app.notice_until = 0;
     }
 
     view_draw(&app.view);
