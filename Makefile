@@ -2,7 +2,11 @@ CC = cc
 
 WARNINGS = -Wall -Wextra -Wpedantic -Wshadow -Wmissing-prototypes \
            -Wimplicit-fallthrough -Wformat=2 -Wvla -Wwrite-strings \
-           -Wunreachable-code -Wcomma
+           -Wunreachable-code
+
+ifneq ($(findstring clang,$(shell $(CC) --version 2>/dev/null)),)
+  WARNINGS += -Wcomma
+endif
 
 OPTFLAGS ?= -O2 -g
 CFLAGS    = -std=c17 $(WARNINGS) -Werror $(OPTFLAGS)
@@ -16,9 +20,15 @@ BIN   = $(BUILD)/processik
 
 SRC = $(wildcard src/*.c)
 HDR = $(wildcard src/*.h src/platform/*.h)
+ALL = $(wildcard src/*.c src/platform/*.c) $(HDR)
 
 ifeq ($(UNAME),Darwin)
   SRC += src/platform/darwin.c
+endif
+
+ifeq ($(UNAME),Linux)
+  SRC      += src/platform/linux.c
+  CPPFLAGS += -D_DEFAULT_SOURCE
 endif
 
 OBJ = $(SRC:src/%.c=$(BUILD)/%.o)
@@ -58,7 +68,7 @@ run: $(BIN)
 
 debug:
 	$(MAKE) BUILD=$(BUILD)/debug \
-		OPTFLAGS="-O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer" \
+		OPTFLAGS="-O0 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" \
 		LDFLAGS="-fsanitize=address,undefined"
 
 install: $(BIN)
@@ -69,13 +79,13 @@ uninstall:
 	rm -f $(BINDIR)/processik
 
 format:
-	$(CLANG_FORMAT) -i $(SRC) $(HDR)
+	$(CLANG_FORMAT) -i $(ALL)
 
 lint:
 	$(CLANG_TIDY) --quiet $(SRC) -- $(TIDY_FLAGS)
 
 check: lint $(BIN)
-	$(CLANG_FORMAT) --dry-run --Werror $(SRC) $(HDR)
+	$(CLANG_FORMAT) --dry-run --Werror $(ALL)
 
 clean:
 	rm -rf $(BUILD)
