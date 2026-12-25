@@ -1,0 +1,13 @@
+-std=c17
+-Isrc
+-Wall
+-Wextra
+-Wpedantic
+-Wshadow
+-Wmissing-prototypes
+-Wimplicit-fallthrough
+-Wformat=2
+-Wvla
+-Wwrite-strings
+-Wunreachable-code
+-Wcomma
