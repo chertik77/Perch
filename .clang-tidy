@@ -3,6 +3,8 @@ Checks: >
   bugprone-*,
   cert-*,
   clang-analyzer-*,
+  cppcoreguidelines-init-variables,
+  darwin-*,
   misc-*,
   performance-*,
   portability-*,
@@ -14,3 +16,16 @@ Checks: >
   -readability-magic-numbers
 
 WarningsAsErrors: "*"
+FormatStyle: file
+
+CheckOptions:
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: UPPER_CASE
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  readability-identifier-naming.MemberCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.UnionCase: CamelCase
+  readability-identifier-naming.VariableCase: lower_case
