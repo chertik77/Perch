@@ -2,24 +2,44 @@
 
 #include <stdlib.h>
 
-#include "platform/platform.h"
+#include "sort.h"
 
-void process_list_refresh(ProcessList *list, unsigned long long elapsed_ns)
+static int compare_pid_key(const void *key, const void *element)
 {
-  for (int i = 0; i < list->count; i++)
-  {
-    Process *process = &list->items[i];
-    bool had_usage = process->has_usage;
-    unsigned long long previous_ns = process->cpu_time_ns;
+  const pid_t *pid = key;
+  const Process *process = element;
 
-    platform_read_usage(process);
+  if (*pid < process->pid)
+  {
+    return -1;
+  }
+
+  if (*pid > process->pid)
+  {
+    return 1;
+  }
+
+  return 0;
+}
+
+void process_list_measure_cpu(ProcessList *current, ProcessList *previous,
+                              unsigned long long elapsed_ns)
+{
+  process_list_sort(previous, SORT_PID);
+
+  for (int i = 0; i < current->count; i++)
+  {
+    Process *process = &current->items[i];
+    const Process *before =
+        bsearch(&process->pid, previous->items, previous->count,
+                sizeof(Process), compare_pid_key);
 
     process->has_cpu_percent = false;
 
-    if (had_usage && process->has_usage &&
-        process->cpu_time_ns >= previous_ns && elapsed_ns > 0)
+    if (before != NULL && before->has_usage && process->has_usage &&
+        process->cpu_time_ns >= before->cpu_time_ns && elapsed_ns > 0)
     {
-      double used_ns = (double)(process->cpu_time_ns - previous_ns);
+      double used_ns = (double)(process->cpu_time_ns - before->cpu_time_ns);
 
       process->has_cpu_percent = true;
       process->cpu_percent = 100.0 * used_ns / (double)elapsed_ns;

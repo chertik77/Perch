@@ -23,7 +23,8 @@ typedef struct ProcessList
   int count;
 } ProcessList;
 
-void process_list_refresh(ProcessList *list, unsigned long long elapsed_ns);
+void process_list_measure_cpu(ProcessList *current, ProcessList *previous,
+                              unsigned long long elapsed_ns);
 
 void process_list_free(ProcessList *list);
 

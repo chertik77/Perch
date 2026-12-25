@@ -41,12 +41,8 @@ static pid_t parse_pid(const char *text)
   return (pid_t)value;
 }
 
-static int read_name(pid_t pid, char *out, int out_size)
+static int read_line(const char *path, char *out, int out_size)
 {
-  char path[64];
-
-  snprintf(path, sizeof(path), "/proc/%d/comm", pid);
-
   FILE *file = fopen(path, "r");
 
   if (file == NULL)
@@ -73,35 +69,32 @@ static int read_name(pid_t pid, char *out, int out_size)
   return 0;
 }
 
-static int read_stat(pid_t pid, unsigned long long *ticks,
-                     unsigned long long *pages)
+static int read_name(pid_t pid, Process *process)
+{
+  char path[64];
+
+  snprintf(path, sizeof(path), "/proc/%d/comm", pid);
+  return read_line(path, process->name, PROCESS_NAME_SIZE);
+}
+
+static void read_usage(Process *process)
 {
   char path[64];
   char line[1024];
 
-  snprintf(path, sizeof(path), "/proc/%d/stat", pid);
+  process->has_usage = false;
+  snprintf(path, sizeof(path), "/proc/%d/stat", process->pid);
 
-  FILE *file = fopen(path, "r");
-
-  if (file == NULL)
+  if (read_line(path, line, sizeof(line)) != 0)
   {
-    return -1;
-  }
-
-  char *read = fgets(line, sizeof(line), file);
-
-  fclose(file);
-
-  if (read == NULL)
-  {
-    return -1;
+    return;
   }
 
   char *after_name = strrchr(line, ')');
 
   if (after_name == NULL)
   {
-    return -1;
+    return;
   }
 
   unsigned long long utime = 0;
@@ -122,32 +115,15 @@ static int read_stat(pid_t pid, unsigned long long *ticks,
     }
     else if (field == STAT_RSS_FIELD)
     {
-      *ticks = utime + stime;
-      *pages = strtoull(token, NULL, 10);
-      return 0;
+      process->has_usage = true;
+      process->cpu_time_ns = (utime + stime) * ns_per_tick;
+      process->memory_bytes = strtoull(token, NULL, 10) * page_size;
+      return;
     }
 
     field++;
     token = strtok_r(NULL, " ", &save);
   }
-
-  return -1;
-}
-
-void platform_read_usage(Process *process)
-{
-  unsigned long long ticks = 0;
-  unsigned long long pages = 0;
-
-  if (read_stat(process->pid, &ticks, &pages) != 0)
-  {
-    process->has_usage = false;
-    return;
-  }
-
-  process->has_usage = true;
-  process->cpu_time_ns = ticks * ns_per_tick;
-  process->memory_bytes = pages * page_size;
 }
 
 int platform_list_processes(ProcessList *list)
@@ -198,9 +174,9 @@ int platform_list_processes(ProcessList *list)
       memset(process, 0, sizeof(*process));
       process->pid = pid;
 
-      if (read_name(pid, process->name, PROCESS_NAME_SIZE) == 0)
+      if (read_name(pid, process) == 0)
       {
-        platform_read_usage(process);
+        read_usage(process);
         list->count++;
       }
     }

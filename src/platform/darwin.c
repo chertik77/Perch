@@ -17,7 +17,7 @@ int platform_init(void)
   return 0;
 }
 
-static int read_name(pid_t pid, char *out, size_t out_size)
+static int read_name(pid_t pid, Process *process)
 {
   struct proc_bsdinfo info;
 
@@ -28,7 +28,7 @@ static int read_name(pid_t pid, char *out, size_t out_size)
     // Some names of the processes can be empty
     char *name = info.pbi_name[0] != '\0' ? info.pbi_name : info.pbi_comm;
 
-    snprintf(out, out_size, "%s", name);
+    snprintf(process->name, sizeof(process->name), "%s", name);
     return 0;
   }
 
@@ -39,14 +39,14 @@ static int read_name(pid_t pid, char *out, size_t out_size)
 
   if (bytes > 0)
   {
-    snprintf(out, out_size, "%s", short_info.pbsi_comm);
+    snprintf(process->name, sizeof(process->name), "%s", short_info.pbsi_comm);
     return 0;
   }
 
   return -1;
 }
 
-void platform_read_usage(Process *process)
+static void read_usage(Process *process)
 {
   struct proc_taskinfo task;
 
@@ -112,12 +112,12 @@ int platform_list_processes(ProcessList *list)
 
     process->pid = pids[i];
 
-    if (read_name(pids[i], process->name, sizeof(process->name)) != 0)
+    if (read_name(pids[i], process) != 0)
     {
       continue;
     }
 
-    platform_read_usage(process);
+    read_usage(process);
     list->count++;
   }
 

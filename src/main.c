@@ -8,6 +8,39 @@
 #include "sort.h"
 #include "table.h"
 
+static int print_snapshot(SortKey sort_key)
+{
+  ProcessList before = {NULL, 0};
+  ProcessList after = {NULL, 0};
+  unsigned long long started = clock_now_ns();
+
+  if (platform_list_processes(&before) != 0)
+  {
+    perror("processik: failed to list processes");
+    process_list_free(&before);
+    return EXIT_FAILURE;
+  }
+
+  clock_sleep_ms(1000);
+
+  unsigned long long elapsed = clock_now_ns() - started;
+
+  if (platform_list_processes(&after) != 0)
+  {
+    perror("processik: failed to list processes");
+    process_list_free(&before);
+    process_list_free(&after);
+    return EXIT_FAILURE;
+  }
+
+  process_list_measure_cpu(&after, &before, elapsed);
+  process_list_sort(&after, sort_key);
+  table_print(&after);
+  process_list_free(&before);
+  process_list_free(&after);
+  return EXIT_SUCCESS;
+}
+
 int main(int argc, char **argv)
 {
   CliOptions options;
@@ -37,20 +70,5 @@ int main(int argc, char **argv)
     return EXIT_FAILURE;
   }
 
-  ProcessList list = {NULL, 0};
-  unsigned long long started = clock_now_ns();
-
-  if (platform_list_processes(&list) != 0)
-  {
-    perror("processik: failed to list processes");
-    return EXIT_FAILURE;
-  }
-
-  clock_sleep_ms(1000);
-
-  process_list_refresh(&list, clock_now_ns() - started);
-  process_list_sort(&list, options.sort_key);
-  table_print(&list);
-  process_list_free(&list);
-  return EXIT_SUCCESS;
+  return print_snapshot(options.sort_key);
 }
