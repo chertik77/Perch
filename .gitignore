@@ -1,4 +1,4 @@
-processik
+build/
 *.o
 *.dSYM/
 .DS_Store

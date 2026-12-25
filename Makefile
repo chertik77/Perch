@@ -1,19 +1,31 @@
-CC     = cc
+CC = cc
+
 WARNINGS = -Wall -Wextra -Wpedantic -Wshadow -Wmissing-prototypes \
            -Wimplicit-fallthrough -Wformat=2 -Wvla -Wwrite-strings \
            -Wunreachable-code -Wcomma
 
-CFLAGS = -std=c17 $(WARNINGS) -Werror -g -Isrc
+OPTFLAGS ?= -O2 -g
+CFLAGS    = -std=c17 $(WARNINGS) -Werror $(OPTFLAGS)
+CPPFLAGS  = -Isrc
+DEPFLAGS  = -MMD -MP
 
 UNAME = $(shell uname -s)
 
-BIN = processik
+BUILD = build
+BIN   = $(BUILD)/processik
+
 SRC = $(wildcard src/*.c)
 HDR = $(wildcard src/*.h src/platform/*.h)
 
 ifeq ($(UNAME),Darwin)
   SRC += src/platform/darwin.c
 endif
+
+OBJ = $(SRC:src/%.c=$(BUILD)/%.o)
+DEP = $(OBJ:.o=.d)
+
+PREFIX ?= /usr/local
+BINDIR  = $(DESTDIR)$(PREFIX)/bin
 
 CLANG_FORMAT = clang-format
 CLANG_TIDY   = clang-tidy
@@ -23,15 +35,38 @@ ifeq ($(shell command -v clang-tidy),)
   CLANG_TIDY = /opt/homebrew/opt/llvm/bin/clang-tidy
 endif
 
-TIDY_FLAGS = $(CFLAGS) -D_FORTIFY_SOURCE=0
+TIDY_FLAGS = -std=c17 $(WARNINGS) $(CPPFLAGS) -D_FORTIFY_SOURCE=0
 
 # clang-tidy needs to be told where the macOS headers live
 ifeq ($(UNAME),Darwin)
   TIDY_FLAGS += -isysroot $(shell xcrun --show-sdk-path)
 endif
 
-$(BIN): $(SRC) $(HDR)
-	$(CC) $(CFLAGS) $(SRC) -o $(BIN)
+all: $(BIN)
+
+$(BIN): $(OBJ)
+	$(CC) $(LDFLAGS) $(OBJ) -o $@
+
+$(BUILD)/%.o: src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
+
+-include $(DEP)
+
+run: $(BIN)
+	./$(BIN)
+
+debug:
+	$(MAKE) BUILD=$(BUILD)/debug \
+		OPTFLAGS="-O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer" \
+		LDFLAGS="-fsanitize=address,undefined"
+
+install: $(BIN)
+	install -d $(BINDIR)
+	install -m 755 $(BIN) $(BINDIR)/processik
+
+uninstall:
+	rm -f $(BINDIR)/processik
 
 format:
 	$(CLANG_FORMAT) -i $(SRC) $(HDR)
@@ -43,6 +78,6 @@ check: lint $(BIN)
 	$(CLANG_FORMAT) --dry-run --Werror $(SRC) $(HDR)
 
 clean:
-	rm -f $(BIN)
+	rm -rf $(BUILD)
 
-.PHONY: format lint check clean
+.PHONY: all run debug install uninstall format lint check clean
