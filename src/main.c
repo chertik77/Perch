@@ -2,8 +2,52 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+// Turns a byte count into short text like "512B", "4.0K" or "1.5G"
+static void format_bytes(unsigned long long bytes, char *out, size_t out_size)
+{
+  const char *units = "BKMGT";
+  double value = (double)bytes;
+  int unit = 0;
+
+  while (value >= 1024 && unit < 4)
+  {
+    value = value / 1024;
+    unit++;
+  }
+
+  if (unit == 0)
+  {
+    snprintf(out, out_size, "%lluB", bytes);
+  }
+  else
+  {
+    snprintf(out, out_size, "%.1f%c", value, units[unit]);
+  }
+}
+
+// Writes how much RAM the process uses into out, or "-" if macOS won't say
+static void read_memory(pid_t pid, char *out, size_t out_size)
+{
+  struct proc_taskinfo task;
+
+  int bytes = proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &task, sizeof(task));
+
+  if (bytes > 0)
+  {
+    format_bytes(task.pti_resident_size, out, out_size);
+  }
+  else
+  {
+    snprintf(out, out_size, "-");
+  }
+}
+
 static int print_process(pid_t pid)
 {
+  char memory[16];
+
+  read_memory(pid, memory, sizeof(memory));
+
   struct proc_bsdinfo info;
 
   int bytes = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info));
@@ -13,7 +57,7 @@ static int print_process(pid_t pid)
     // Some names of the processes can be empty
     char *name = info.pbi_name[0] != '\0' ? info.pbi_name : info.pbi_comm;
 
-    printf("%7d  %s\n", pid, name);
+    printf("%7d  %8s  %s\n", pid, memory, name);
     return EXIT_SUCCESS;
   }
 
@@ -24,7 +68,7 @@ static int print_process(pid_t pid)
 
   if (bytes > 0)
   {
-    printf("%7d  %s\n", pid, short_info.pbsi_comm);
+    printf("%7d  %8s  %s\n", pid, memory, short_info.pbsi_comm);
     return EXIT_SUCCESS;
   }
 
@@ -69,7 +113,7 @@ int main(void)
 
   int skipped = 0;
 
-  printf("%7s  %s\n", "PID", "NAME");
+  printf("%7s  %8s  %s\n", "PID", "MEMORY", "NAME");
 
   for (int i = 0; i < count; i++)
   {
