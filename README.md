@@ -8,8 +8,6 @@ your machine and how much CPU and memory each process uses, on macOS and Linux.
 [![C](https://img.shields.io/badge/C17-A8B9CC?logo=c&style=flat&colorA=000000&colorB=000000)](https://en.cppreference.com/w/c/17)
 [![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&style=flat&colorA=000000&colorB=000000)](https://www.apple.com/macos)
 [![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&style=flat&colorA=000000&colorB=000000)](https://kernel.org)
-[![CI](https://img.shields.io/github/actions/workflow/status/chertik77/Processik/code-quality.yml?branch=main&label=CI&logo=githubactions&style=flat&colorA=000000&colorB=000000)](https://github.com/chertik77/Processik/actions/workflows/code-quality.yml)
-[![License](https://img.shields.io/github/license/chertik77/Processik?style=flat&colorA=000000&colorB=000000)](./LICENSE)
 
 </div>
 
@@ -123,15 +121,6 @@ src/
     ├── darwin.c     macOS, via libproc
     └── linux.c      Linux, via /proc
 ```
-
-## Roadmap
-
-- [x] List processes with PID, CPU and memory usage
-- [x] macOS and Linux support
-- [x] Sort processes by resource consumption
-- [ ] Kill and pause processes
-- [ ] Interactive full-screen interface
-- [ ] Track resource usage over time
 
 ## Languages and Tools
 
