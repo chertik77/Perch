@@ -1,7 +1,7 @@
 CC     = cc
 CFLAGS = -std=c17 -Wall -Wextra -Wpedantic -Werror -g
 
-BIN = procman
+BIN = perch
 SRC = $(wildcard src/*.c)
 
 CLANG_FORMAT = clang-format
