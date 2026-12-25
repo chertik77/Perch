@@ -15,6 +15,10 @@ typedef enum SortKey
 
 bool sort_key_parse(const char *text, SortKey *key);
 
+const char *sort_key_label(SortKey key);
+
+SortKey sort_key_next(SortKey key);
+
 void process_list_sort(ProcessList *list, SortKey key);
 
 #endif

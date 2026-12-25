@@ -109,6 +109,40 @@ bool sort_key_parse(const char *text, SortKey *key)
   return false;
 }
 
+const char *sort_key_label(SortKey key)
+{
+  switch (key)
+  {
+    case SORT_CPU:
+      return "CPU";
+    case SORT_MEMORY:
+      return "memory";
+    case SORT_PID:
+      return "PID";
+    case SORT_NAME:
+      return "name";
+  }
+
+  return "CPU";
+}
+
+SortKey sort_key_next(SortKey key)
+{
+  switch (key)
+  {
+    case SORT_CPU:
+      return SORT_MEMORY;
+    case SORT_MEMORY:
+      return SORT_PID;
+    case SORT_PID:
+      return SORT_NAME;
+    case SORT_NAME:
+      return SORT_CPU;
+  }
+
+  return SORT_CPU;
+}
+
 static Comparator comparator_for(SortKey key)
 {
   switch (key)
