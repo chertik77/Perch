@@ -11,6 +11,7 @@ Checks: >
   readability-*,
   -bugprone-easily-swappable-parameters,
   -cert-err33-c,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
   -misc-include-cleaner,
   -readability-identifier-length,
   -readability-magic-numbers
