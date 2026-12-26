@@ -6,7 +6,7 @@
 #include "ui/draw.h"
 #include "ui/theme.h"
 
-#define MIN_WIDTH   72
+#define MIN_WIDTH   80
 #define MIN_HEIGHT  16
 #define CARDS_Y     3
 #define CARD_HEIGHT 5
@@ -75,6 +75,32 @@ static void draw_header(const ViewState *state, int width)
 
   draw_spinner(status_x - 2, 1, state->frame, THEME_ACCENT, THEME_BACKGROUND);
   draw_text(status_x, 1, 16, THEME_SUBTLE, THEME_BACKGROUND, status);
+
+  if (state->notice[0] == '\0')
+  {
+    return;
+  }
+
+  int left = 15 + draw_text_width(cores) + 5;
+  int right = status_x - 5;
+  int notice_width = draw_text_width(state->notice);
+
+  if (notice_width > right - left)
+  {
+    notice_width = right - left;
+  }
+
+  if (notice_width <= 0)
+  {
+    return;
+  }
+
+  uint32_t color = state->notice_is_error ? THEME_RED : THEME_GREEN;
+  int notice_x = right - notice_width;
+
+  draw_dot(notice_x - 2, 1, color, THEME_BACKGROUND);
+  draw_text(notice_x, 1, notice_width, THEME_MUTED, THEME_BACKGROUND,
+            state->notice);
 }
 
 static void draw_cpu_card(const ViewState *state, int x, int width)
@@ -396,26 +422,9 @@ static void draw_footer(const ViewState *state, int width, int height)
   x += draw_key_hint(x, y, "\u2191\u2193", "move");
   x += draw_key_hint(x, y, "s", "sort");
   x += draw_key_hint(x, y, "p", "pause");
+  x += draw_key_hint(x, y, "x", "terminate");
+  x += draw_key_hint(x, y, "X", "kill");
   x += draw_key_hint(x, y, "q", "quit");
-
-  if (state->notice[0] != '\0')
-  {
-    uint32_t color = state->notice_is_error ? THEME_RED : THEME_GREEN;
-    int available = width - 3 - (x + 2);
-    int notice_width = draw_text_width(state->notice);
-
-    if (notice_width > available)
-    {
-      notice_width = available;
-    }
-
-    int notice_x = width - 3 - notice_width;
-
-    draw_dot(notice_x - 2, y, color, THEME_BACKGROUND);
-    draw_text(notice_x, y, notice_width, THEME_MUTED, THEME_BACKGROUND,
-              state->notice);
-    return;
-  }
 
   if (state->loading || state->processes->count == 0)
   {
@@ -426,8 +435,42 @@ static void draw_footer(const ViewState *state, int width, int height)
 
   snprintf(position, sizeof(position), "%d / %d", state->selected + 1,
            state->processes->count);
-  draw_text(width - 3 - draw_text_width(position), y, 32, THEME_DIM,
-            THEME_BACKGROUND, position);
+
+  int position_x = width - 3 - draw_text_width(position);
+
+  if (position_x >= x)
+  {
+    draw_text(position_x, y, 32, THEME_DIM, THEME_BACKGROUND, position);
+  }
+}
+
+static void draw_dialog(const ViewDialog *dialog, int width, int height)
+{
+  int dialog_width = 58;
+  int dialog_height = 9;
+  int x = (width - dialog_width) / 2;
+  int y = (height - dialog_height) / 2;
+  int inner = dialog_width - 6;
+
+  draw_box(x, y, dialog_width, dialog_height, THEME_DIM);
+  draw_text(x + 3, y + 2, inner, THEME_FOREGROUND | DRAW_BOLD, THEME_BACKGROUND,
+            dialog->title);
+  draw_text(x + 3, y + 4, inner, THEME_MUTED, THEME_BACKGROUND,
+            dialog->message);
+  draw_text(x + 3, y + 5, inner, THEME_SUBTLE, THEME_BACKGROUND,
+            dialog->detail);
+
+  char confirm[32];
+
+  snprintf(confirm, sizeof(confirm), "y %s", dialog->confirm);
+
+  const char *cancel = "n Cancel";
+  int confirm_x = x + dialog_width - 3 - (draw_text_width(confirm) + 2);
+  int cancel_x = confirm_x - 2 - (draw_text_width(cancel) + 2);
+
+  draw_badge(cancel_x, y + 7, cancel, THEME_FOREGROUND, THEME_SURFACE);
+  draw_badge(confirm_x, y + 7, confirm, THEME_BACKGROUND | DRAW_BOLD,
+             THEME_RED);
 }
 
 static void draw_too_small(int width, int height)
@@ -467,6 +510,13 @@ void view_draw(ViewState *state)
   draw_tasks_card(state, tasks_x, width - 2 - tasks_x);
   draw_table(state, width, height);
   draw_footer(state, width, height);
+
+  if (state->dialog.open)
+  {
+    draw_dim(THEME_OVERLAY);
+    draw_dialog(&state->dialog, width, height);
+  }
+
   draw_present();
 }
 

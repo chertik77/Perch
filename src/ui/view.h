@@ -10,6 +10,15 @@
 #define VIEW_HISTORY_SIZE 32
 #define VIEW_NOTICE_SIZE  96
 
+typedef struct ViewDialog
+{
+  bool open;
+  char title[48];
+  char message[VIEW_NOTICE_SIZE];
+  char detail[VIEW_NOTICE_SIZE];
+  char confirm[24];
+} ViewDialog;
+
 typedef struct ViewState
 {
   const ProcessList *processes;
@@ -23,6 +32,7 @@ typedef struct ViewState
   bool loading;
   char notice[VIEW_NOTICE_SIZE];
   bool notice_is_error;
+  ViewDialog dialog;
 } ViewState;
 
 void view_draw(ViewState *state);

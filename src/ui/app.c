@@ -18,6 +18,7 @@
 #define REFRESH_NS      1500000000ULL
 #define FRAME_MS        80
 #define NOTICE_NS       3000000000ULL
+#define AFTER_SIGNAL_NS 300000000ULL
 
 typedef struct App
 {
@@ -26,6 +27,9 @@ typedef struct App
   unsigned long long sampled_at;
   unsigned long long next_sample_at;
   unsigned long long notice_until;
+  pid_t pending_pid;
+  ControlAction pending_action;
+  char pending_name[PROCESS_NAME_SIZE];
   bool running;
 } App;
 
@@ -137,14 +141,36 @@ static void cycle_sort(App *app)
   app->view.scroll = 0;
 }
 
-static void toggle_pause(App *app)
+static Process *selected_process(App *app)
 {
   if (app->view.loading || app->view.selected >= app->processes.count)
+  {
+    return NULL;
+  }
+
+  return &app->processes.items[app->view.selected];
+}
+
+static const char *error_text(int error)
+{
+  return error == CONTROL_PROTECTED ? "protected process" : strerror(error);
+}
+
+static void show_notice(App *app, bool is_error)
+{
+  app->view.notice_is_error = is_error;
+  app->notice_until = clock_now_ns() + NOTICE_NS;
+}
+
+static void toggle_pause(App *app)
+{
+  Process *process = selected_process(app);
+
+  if (process == NULL)
   {
     return;
   }
 
-  Process *process = &app->processes.items[app->view.selected];
   bool paused = process->state == 'T';
   const char *verb = paused ? "resume" : "pause";
   int error =
@@ -158,15 +184,90 @@ static void toggle_pause(App *app)
   }
   else
   {
-    const char *reason =
-        error == CONTROL_PROTECTED ? "protected process" : strerror(error);
-
     snprintf(app->view.notice, sizeof(app->view.notice), "Can't %s %s: %s",
-             verb, process->name, reason);
+             verb, process->name, error_text(error));
   }
 
-  app->view.notice_is_error = error != 0;
-  app->notice_until = clock_now_ns() + NOTICE_NS;
+  show_notice(app, error != 0);
+}
+
+static void ask_to_end(App *app, ControlAction action)
+{
+  const Process *process = selected_process(app);
+
+  if (process == NULL)
+  {
+    return;
+  }
+
+  bool force = action == CONTROL_KILL;
+
+  if (control_is_protected(process->pid))
+  {
+    snprintf(app->view.notice, sizeof(app->view.notice), "Can't %s %s: %s",
+             force ? "kill" : "terminate", process->name,
+             error_text(CONTROL_PROTECTED));
+    show_notice(app, true);
+    return;
+  }
+
+  ViewDialog *dialog = &app->view.dialog;
+
+  app->pending_pid = process->pid;
+  app->pending_action = action;
+  snprintf(app->pending_name, sizeof(app->pending_name), "%s", process->name);
+
+  dialog->open = true;
+  snprintf(dialog->title, sizeof(dialog->title), "%s",
+           force ? "Force kill this process?" : "Terminate this process?");
+  snprintf(dialog->message, sizeof(dialog->message),
+           "%s (PID %d) will receive %s.", process->name, process->pid,
+           control_signal_name(action));
+  snprintf(dialog->detail, sizeof(dialog->detail), "%s",
+           force ? "It stops at once and can't clean up."
+                 : "It gets a chance to save its work and exit.");
+  snprintf(dialog->confirm, sizeof(dialog->confirm), "%s",
+           force ? "Kill" : "Terminate");
+}
+
+static void confirm_end(App *app)
+{
+  bool force = app->pending_action == CONTROL_KILL;
+  int error = control_send(app->pending_pid, app->pending_action);
+
+  app->view.dialog.open = false;
+
+  if (error == 0)
+  {
+    snprintf(app->view.notice, sizeof(app->view.notice),
+             "Sent %s to %s (PID %d)", control_signal_name(app->pending_action),
+             app->pending_name, app->pending_pid);
+    app->next_sample_at = clock_now_ns() + AFTER_SIGNAL_NS;
+  }
+  else
+  {
+    snprintf(app->view.notice, sizeof(app->view.notice), "Can't %s %s: %s",
+             force ? "kill" : "terminate", app->pending_name,
+             error_text(error));
+  }
+
+  show_notice(app, error != 0);
+}
+
+static void handle_dialog_key(App *app, const struct tb_event *event)
+{
+  if (event->ch == 'y' || event->key == TB_KEY_ENTER)
+  {
+    confirm_end(app);
+  }
+  else if (event->ch == 'n' || event->ch == 'q' || event->key == TB_KEY_ESC)
+  {
+    app->view.dialog.open = false;
+  }
+  else if (event->key == TB_KEY_CTRL_C)
+  {
+    app->running = false;
+  }
 }
 
 static void handle_key(App *app, const struct tb_event *event)
@@ -174,6 +275,12 @@ static void handle_key(App *app, const struct tb_event *event)
   uint32_t ch = event->ch;
   uint16_t key = event->key;
   int page = view_page_size();
+
+  if (app->view.dialog.open)
+  {
+    handle_dialog_key(app, event);
+    return;
+  }
 
   if (ch == 'q' || key == TB_KEY_ESC || key == TB_KEY_CTRL_C)
   {
@@ -210,6 +317,14 @@ static void handle_key(App *app, const struct tb_event *event)
   else if (ch == 'p')
   {
     toggle_pause(app);
+  }
+  else if (ch == 'x')
+  {
+    ask_to_end(app, CONTROL_TERMINATE);
+  }
+  else if (ch == 'X')
+  {
+    ask_to_end(app, CONTROL_KILL);
   }
 }
 

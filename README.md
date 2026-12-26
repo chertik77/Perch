@@ -28,7 +28,7 @@ your machine and how much CPU and memory each process uses, on macOS and Linux.
   │    1088  Finder                    ● sleeping   ▏            1.2%         34.3M │
   │     912  zsh                       ● sleeping                0.4%          2.6M │
   ╰─────────────────────────────────────────────────────────────────────────────────╯
-   ↑↓  move    s  sort    p  pause    q  quit                                1 / 510
+   ↑↓  move    s  sort    p  pause    x  terminate    X  kill    q  quit     1 / 510
 ```
 
 ## Features
@@ -43,6 +43,11 @@ your machine and how much CPU and memory each process uses, on macOS and Linux.
 - **Process Listing:**
   Every running process with its PID and name, read straight from the
   operating system — `libproc` on macOS and the `/proc` filesystem on Linux.
+
+- **Process Control:**
+  Pause and resume the selected process, or end it with `SIGTERM` or
+  `SIGKILL` after a confirmation. PID 0, PID 1 and processik itself are
+  protected, and errors such as missing permissions are shown in the header.
 
 - **CPU Usage:**
   Measured the way htop does it: two samples of each process's CPU time one
@@ -118,6 +123,8 @@ processik | head          # piped output is always a snapshot
 | `Home` `End` or `g` `G` | Jump to the first or last process      |
 | `s`                     | Cycle the sort: CPU, memory, PID, name |
 | `p`                     | Pause or resume the selected process   |
+| `x`                     | Terminate the selected process         |
+| `X`                     | Force kill the selected process        |
 | `q` or `Esc`            | Quit                                   |
 
 On macOS the kernel only reports CPU and memory for your own processes, so
@@ -146,7 +153,7 @@ src/
 ├── process.c        process model and CPU usage
 ├── system.c         system-wide CPU usage
 ├── sort.c           sorting by CPU, memory, PID or name
-├── control.c        pausing and resuming processes with signals
+├── control.c        pausing, resuming and ending processes with signals
 ├── table.c          snapshot table output
 ├── format.c         human-readable sizes
 ├── clock.c          monotonic time and sleeping

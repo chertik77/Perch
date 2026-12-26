@@ -179,23 +179,28 @@ void draw_hline(int x, int y, int width, uint32_t color, uint32_t background)
   }
 }
 
-void draw_card(int x, int y, int width, int height, const char *title)
+void draw_box(int x, int y, int width, int height, uint32_t border)
 {
   draw_fill(x, y, width, height, THEME_BACKGROUND);
-  draw_hline(x + 1, y, width - 2, THEME_BORDER, THEME_BACKGROUND);
-  draw_hline(x + 1, y + height - 1, width - 2, THEME_BORDER, THEME_BACKGROUND);
+  draw_hline(x + 1, y, width - 2, border, THEME_BACKGROUND);
+  draw_hline(x + 1, y + height - 1, width - 2, border, THEME_BACKGROUND);
 
   for (int row = 1; row < height - 1; row++)
   {
-    put(x, y + row, GLYPH_VERTICAL, THEME_BORDER, THEME_BACKGROUND);
-    put(x + width - 1, y + row, GLYPH_VERTICAL, THEME_BORDER, THEME_BACKGROUND);
+    put(x, y + row, GLYPH_VERTICAL, border, THEME_BACKGROUND);
+    put(x + width - 1, y + row, GLYPH_VERTICAL, border, THEME_BACKGROUND);
   }
 
-  put(x, y, GLYPH_TOP_LEFT, THEME_BORDER, THEME_BACKGROUND);
-  put(x + width - 1, y, GLYPH_TOP_RIGHT, THEME_BORDER, THEME_BACKGROUND);
-  put(x, y + height - 1, GLYPH_BOTTOM_LEFT, THEME_BORDER, THEME_BACKGROUND);
-  put(x + width - 1, y + height - 1, GLYPH_BOTTOM_RIGHT, THEME_BORDER,
+  put(x, y, GLYPH_TOP_LEFT, border, THEME_BACKGROUND);
+  put(x + width - 1, y, GLYPH_TOP_RIGHT, border, THEME_BACKGROUND);
+  put(x, y + height - 1, GLYPH_BOTTOM_LEFT, border, THEME_BACKGROUND);
+  put(x + width - 1, y + height - 1, GLYPH_BOTTOM_RIGHT, border,
       THEME_BACKGROUND);
+}
+
+void draw_card(int x, int y, int width, int height, const char *title)
+{
+  draw_box(x, y, width, height, THEME_BORDER);
 
   if (title != NULL)
   {
@@ -308,6 +313,25 @@ void draw_skeleton(int x, int y, int width, int frame, uint32_t background)
     uint32_t color = offset > -5 && offset < 5 ? THEME_SHIMMER : THEME_SKELETON;
 
     put(x + i, y, GLYPH_HALF_BLOCK, color, background);
+  }
+}
+
+void draw_dim(uint32_t color)
+{
+  int width = tb_width();
+  int height = tb_height();
+
+  for (int y = 0; y < height; y++)
+  {
+    for (int x = 0; x < width; x++)
+    {
+      struct tb_cell *cell = NULL;
+
+      if (tb_get_cell(x, y, 1, &cell) == TB_OK && cell != NULL)
+      {
+        put(x, y, cell->ch, color, THEME_BACKGROUND);
+      }
+    }
   }
 }
 
