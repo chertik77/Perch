@@ -8,7 +8,7 @@
 #include "system.h"
 
 #define VIEW_HISTORY_SIZE 32
-#define VIEW_NOTICE_SIZE  96
+#define VIEW_NOTICE_SIZE  160
 
 typedef struct ViewDialog
 {
