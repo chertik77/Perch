@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <sys/types.h>
 
+#include "history.h"
+
 #define PROCESS_NAME_SIZE 64
 
 typedef struct Process
@@ -16,6 +18,7 @@ typedef struct Process
   unsigned long long memory_bytes;
   bool has_cpu_percent;
   double cpu_percent;
+  History history;
 } Process;
 
 typedef struct ProcessList

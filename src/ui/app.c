@@ -8,6 +8,7 @@
 
 #include "clock.h"
 #include "control.h"
+#include "history.h"
 #include "platform/platform.h"
 #include "process.h"
 #include "system.h"
@@ -15,7 +16,7 @@
 #include "ui/view.h"
 
 #define FIRST_SAMPLE_NS 1000000000ULL
-#define REFRESH_NS      1500000000ULL
+#define REFRESH_NS      (HISTORY_INTERVAL_MS * 1000000ULL)
 #define FRAME_MS        80
 #define NOTICE_NS       3000000000ULL
 #define AFTER_SIGNAL_NS 300000000ULL
@@ -45,7 +46,7 @@ static pid_t selected_pid(const App *app)
   return list->items[app->view.selected].pid;
 }
 
-static void select_pid(App *app, pid_t pid)
+static bool select_pid(App *app, pid_t pid)
 {
   const ProcessList *list = &app->processes;
 
@@ -54,7 +55,7 @@ static void select_pid(App *app, pid_t pid)
     if (list->items[i].pid == pid)
     {
       app->view.selected = i;
-      return;
+      return true;
     }
   }
 
@@ -62,6 +63,19 @@ static void select_pid(App *app, pid_t pid)
   {
     app->view.selected = list->count > 0 ? list->count - 1 : 0;
   }
+
+  return false;
+}
+
+static const char *error_text(int error)
+{
+  return error == CONTROL_PROTECTED ? "protected process" : strerror(error);
+}
+
+static void show_notice(App *app, bool is_error)
+{
+  app->view.notice_is_error = is_error;
+  app->notice_until = clock_now_ns() + NOTICE_NS;
 }
 
 static void push_history(ViewState *view, double value)
@@ -92,6 +106,13 @@ static void sample(App *app)
   pid_t pid = selected_pid(app);
   bool first = app->sampled_at == 0;
   bool was_loading = app->view.loading;
+  char name[PROCESS_NAME_SIZE] = "";
+
+  if (pid != -1)
+  {
+    snprintf(name, sizeof(name), "%s",
+             app->processes.items[app->view.selected].name);
+  }
 
   if (!first)
   {
@@ -112,7 +133,13 @@ static void sample(App *app)
     return;
   }
 
-  select_pid(app, pid);
+  if (!select_pid(app, pid) && app->view.detail_open)
+  {
+    app->view.detail_open = false;
+    snprintf(app->view.notice, sizeof(app->view.notice), "%s (PID %d) exited",
+             name, pid);
+    show_notice(app, false);
+  }
 }
 
 static void move_selection(App *app, int delta)
@@ -149,17 +176,6 @@ static Process *selected_process(App *app)
   }
 
   return &app->processes.items[app->view.selected];
-}
-
-static const char *error_text(int error)
-{
-  return error == CONTROL_PROTECTED ? "protected process" : strerror(error);
-}
-
-static void show_notice(App *app, bool is_error)
-{
-  app->view.notice_is_error = is_error;
-  app->notice_until = clock_now_ns() + NOTICE_NS;
 }
 
 static void toggle_pause(App *app)
@@ -282,6 +298,13 @@ static void handle_key(App *app, const struct tb_event *event)
     return;
   }
 
+  if (app->view.detail_open &&
+      (ch == 'q' || key == TB_KEY_ESC || key == TB_KEY_ENTER))
+  {
+    app->view.detail_open = false;
+    return;
+  }
+
   if (ch == 'q' || key == TB_KEY_ESC || key == TB_KEY_CTRL_C)
   {
     app->running = false;
@@ -313,6 +336,10 @@ static void handle_key(App *app, const struct tb_event *event)
   else if (ch == 's')
   {
     cycle_sort(app);
+  }
+  else if (key == TB_KEY_ENTER)
+  {
+    app->view.detail_open = selected_process(app) != NULL;
   }
   else if (ch == 'p')
   {

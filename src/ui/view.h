@@ -33,6 +33,7 @@ typedef struct ViewState
   char notice[VIEW_NOTICE_SIZE];
   bool notice_is_error;
   ViewDialog dialog;
+  bool detail_open;
 } ViewState;
 
 void view_draw(ViewState *state);

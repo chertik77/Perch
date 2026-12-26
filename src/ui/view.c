@@ -12,6 +12,18 @@
 #define CARD_HEIGHT 5
 #define TABLE_Y     (CARDS_Y + CARD_HEIGHT + 1)
 #define CPU_BAR     10
+#define CHART_ROWS  3
+
+typedef struct Section
+{
+  const char *label;
+  char value[24];
+  char summary[64];
+  double values[HISTORY_SIZE];
+  int count;
+  double max;
+  uint32_t color;
+} Section;
 
 typedef struct Columns
 {
@@ -419,7 +431,7 @@ static void draw_footer(const ViewState *state, int width, int height)
   int y = height - 1;
   int x = 2;
 
-  x += draw_key_hint(x, y, "\u2191\u2193", "move");
+  x += draw_key_hint(x, y, "\u21B5", "details");
   x += draw_key_hint(x, y, "s", "sort");
   x += draw_key_hint(x, y, "p", "pause");
   x += draw_key_hint(x, y, "x", "terminate");
@@ -442,6 +454,130 @@ static void draw_footer(const ViewState *state, int width, int height)
   {
     draw_text(position_x, y, 32, THEME_DIM, THEME_BACKGROUND, position);
   }
+}
+
+static void build_cpu_section(const History *history, Section *section)
+{
+  double total = 0.0;
+  double peak = 0.0;
+  double latest = 0.0;
+
+  section->label = "CPU";
+  section->count = history->count;
+  section->color = THEME_ACCENT;
+
+  for (int i = 0; i < history->count; i++)
+  {
+    double value = history->cpu_percent[history_slot(history, i)];
+
+    section->values[i] = value;
+    total += value;
+    peak = value > peak ? value : peak;
+    latest = value;
+  }
+
+  section->max = peak > 100.0 ? peak : 100.0;
+  snprintf(section->value, sizeof(section->value), "%.1f%%", latest);
+  snprintf(section->summary, sizeof(section->summary),
+           "avg %.1f%% \u00B7 peak %.1f%%", total / history->count, peak);
+}
+
+static void build_memory_section(const History *history, Section *section)
+{
+  unsigned long long low = 0;
+  unsigned long long peak = 0;
+  unsigned long long latest = 0;
+
+  section->label = "Memory";
+  section->count = history->count;
+  section->color = THEME_BLUE;
+
+  for (int i = 0; i < history->count; i++)
+  {
+    unsigned long long value = history->memory_bytes[history_slot(history, i)];
+
+    section->values[i] = (double)value;
+    low = i == 0 || value < low ? value : low;
+    peak = value > peak ? value : peak;
+    latest = value;
+  }
+
+  char low_text[16];
+  char peak_text[16];
+
+  section->max = (double)peak;
+  format_bytes(latest, section->value, sizeof(section->value));
+  format_bytes(low, low_text, sizeof(low_text));
+  format_bytes(peak, peak_text, sizeof(peak_text));
+  snprintf(section->summary, sizeof(section->summary), "low %s \u00B7 peak %s",
+           low_text, peak_text);
+}
+
+static void draw_section(const Section *section, int x, int y, int width)
+{
+  draw_text(x, y, width, THEME_MUTED, THEME_BACKGROUND, section->label);
+  draw_text(x + width - draw_text_width(section->value), y, 24,
+            THEME_FOREGROUND | DRAW_BOLD, THEME_BACKGROUND, section->value);
+  draw_chart(x, y + 1, width, CHART_ROWS, section->values, section->count,
+             section->max, section->color);
+  draw_text(x, y + 1 + CHART_ROWS, width, THEME_SUBTLE, THEME_BACKGROUND,
+            section->summary);
+}
+
+static void draw_detail(const ViewState *state, int width, int height)
+{
+  const ProcessList *list = state->processes;
+
+  if (state->selected < 0 || state->selected >= list->count)
+  {
+    return;
+  }
+
+  const Process *process = &list->items[state->selected];
+  const History *history = &process->history;
+  int panel_width = HISTORY_SIZE + 6;
+  int panel_height = 16;
+  int x = (width - panel_width) / 2;
+  int y = (height - panel_height) / 2;
+  int inner = panel_width - 6;
+  int left = x + 3;
+  char subtitle[64];
+
+  snprintf(subtitle, sizeof(subtitle), "PID %d \u00B7 last %d s", process->pid,
+           history->count * HISTORY_INTERVAL_MS / 1000);
+
+  draw_dim(THEME_OVERLAY);
+  draw_box(x, y, panel_width, panel_height, THEME_DIM);
+  draw_text(left, y + 1, inner - 12, THEME_FOREGROUND | DRAW_BOLD,
+            THEME_BACKGROUND, process->name);
+  draw_status(x + panel_width - 13, y + 1, process->state, THEME_BACKGROUND);
+  draw_text(left, y + 2, inner, THEME_SUBTLE, THEME_BACKGROUND, subtitle);
+  draw_text(x + panel_width - 14, y + panel_height - 1, 12, THEME_SUBTLE,
+            THEME_BACKGROUND, " esc close ");
+
+  if (history->count == 0)
+  {
+    const char *message = process->has_usage
+                              ? "Collecting the first samples..."
+                              : "No usage data for this process.";
+
+    draw_text(left, y + 4, inner, THEME_MUTED, THEME_BACKGROUND, message);
+
+    if (!process->has_usage)
+    {
+      draw_text(left, y + 5, inner, THEME_SUBTLE, THEME_BACKGROUND,
+                "Run with sudo to see processes of other users.");
+    }
+
+    return;
+  }
+
+  Section section;
+
+  build_cpu_section(history, &section);
+  draw_section(&section, left, y + 4, inner);
+  build_memory_section(history, &section);
+  draw_section(&section, left, y + 10, inner);
 }
 
 static void draw_dialog(const ViewDialog *dialog, int width, int height)
@@ -510,6 +646,11 @@ void view_draw(ViewState *state)
   draw_tasks_card(state, tasks_x, width - 2 - tasks_x);
   draw_table(state, width, height);
   draw_footer(state, width, height);
+
+  if (state->detail_open)
+  {
+    draw_detail(state, width, height);
+  }
 
   if (state->dialog.open)
   {

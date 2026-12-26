@@ -268,6 +268,51 @@ void draw_sparkline(int x, int y, const double *values, int count,
   }
 }
 
+void draw_chart(int x, int y, int width, int height, const double *values,
+                int count, double max, uint32_t color)
+{
+  int offset = width - count;
+
+  for (int column = 0; column < width; column++)
+  {
+    int index = column - offset;
+    double fraction = 0.0;
+
+    if (index >= 0 && max > 0.0)
+    {
+      fraction = values[index] / max;
+    }
+
+    if (fraction > 1.0)
+    {
+      fraction = 1.0;
+    }
+
+    int eighths = (int)((fraction * height * 8) + 0.5);
+
+    for (int row = 0; row < height; row++)
+    {
+      int filled = eighths - (row * 8);
+      int cell_y = y + height - 1 - row;
+
+      if (filled >= 8)
+      {
+        put(x + column, cell_y, GLYPH_FULL_BLOCK, color, THEME_BACKGROUND);
+      }
+      else if (filled > 0)
+      {
+        put(x + column, cell_y, GLYPH_LOWER_BLOCK + filled - 1, color,
+            THEME_BACKGROUND);
+      }
+      else if (row == 0)
+      {
+        put(x + column, cell_y, GLYPH_LOWER_BLOCK, THEME_SKELETON,
+            THEME_BACKGROUND);
+      }
+    }
+  }
+}
+
 int draw_badge(int x, int y, const char *text, uint32_t foreground,
                uint32_t background)
 {

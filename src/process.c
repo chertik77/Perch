@@ -36,6 +36,11 @@ void process_list_measure_cpu(ProcessList *current, ProcessList *previous,
 
     process->has_cpu_percent = false;
 
+    if (before != NULL)
+    {
+      process->history = before->history;
+    }
+
     if (before != NULL && before->has_usage && process->has_usage &&
         process->cpu_time_ns >= before->cpu_time_ns && elapsed_ns > 0)
     {
@@ -43,6 +48,8 @@ void process_list_measure_cpu(ProcessList *current, ProcessList *previous,
 
       process->has_cpu_percent = true;
       process->cpu_percent = 100.0 * used_ns / (double)elapsed_ns;
+      history_push(&process->history, process->cpu_percent,
+                   process->memory_bytes);
     }
   }
 }

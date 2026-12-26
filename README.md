@@ -28,7 +28,7 @@ your machine and how much CPU and memory each process uses, on macOS and Linux.
   │    1088  Finder                    ● sleeping   ▏            1.2%         34.3M │
   │     912  zsh                       ● sleeping                0.4%          2.6M │
   ╰─────────────────────────────────────────────────────────────────────────────────╯
-   ↑↓  move    s  sort    p  pause    x  terminate    X  kill    q  quit     1 / 510
+   ↵  details    s  sort    p  pause    x  terminate    X  kill    q  quit   1 / 510
 ```
 
 ## Features
@@ -43,6 +43,11 @@ your machine and how much CPU and memory each process uses, on macOS and Linux.
 - **Process Listing:**
   Every running process with its PID and name, read straight from the
   operating system — `libproc` on macOS and the `/proc` filesystem on Linux.
+
+- **Usage History:**
+  Every process keeps its last 90 seconds of CPU and memory samples in a ring
+  buffer carried across refreshes. Press `Enter` for a live panel with charts,
+  average, low and peak values.
 
 - **Process Control:**
   Pause and resume the selected process, or end it with `SIGTERM` or
@@ -121,11 +126,12 @@ processik | head          # piped output is always a snapshot
 | `↑` `↓` or `j` `k`      | Move the selection                     |
 | `PgUp` `PgDn`           | Move by a page                         |
 | `Home` `End` or `g` `G` | Jump to the first or last process      |
+| `Enter`                 | Show the selected process's history    |
 | `s`                     | Cycle the sort: CPU, memory, PID, name |
 | `p`                     | Pause or resume the selected process   |
 | `x`                     | Terminate the selected process         |
 | `X`                     | Force kill the selected process        |
-| `q` or `Esc`            | Quit                                   |
+| `q` or `Esc`            | Quit, or close a panel or dialog       |
 
 On macOS the kernel only reports CPU and memory for your own processes, so
 other users' processes show `—` (or `-` in a snapshot). Run `sudo processik` to see everything. Linux
@@ -154,6 +160,7 @@ src/
 ├── system.c         system-wide CPU usage
 ├── sort.c           sorting by CPU, memory, PID or name
 ├── control.c        pausing, resuming and ending processes with signals
+├── history.c        ring buffer of recent CPU and memory samples
 ├── table.c          snapshot table output
 ├── format.c         human-readable sizes
 ├── clock.c          monotonic time and sleeping

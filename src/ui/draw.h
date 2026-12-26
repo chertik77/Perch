@@ -33,6 +33,9 @@ void draw_progress(int x, int y, int width, double fraction, uint32_t color,
 void draw_sparkline(int x, int y, const double *values, int count,
                     uint32_t color, uint32_t background);
 
+void draw_chart(int x, int y, int width, int height, const double *values,
+                int count, double max, uint32_t color);
+
 int draw_badge(int x, int y, const char *text, uint32_t foreground,
                uint32_t background);
 
