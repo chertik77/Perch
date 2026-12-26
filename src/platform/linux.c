@@ -2,14 +2,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
+#include "command.h"
 #include "platform/platform.h"
 
-#define STAT_STATE_FIELD 3
-#define STAT_UTIME_FIELD 14
-#define STAT_STIME_FIELD 15
-#define STAT_RSS_FIELD   24
+#define STAT_STATE_FIELD   3
+#define STAT_UTIME_FIELD   14
+#define STAT_STIME_FIELD   15
+#define STAT_THREADS_FIELD 20
+#define STAT_RSS_FIELD     24
 
 static unsigned long long ns_per_tick;
 static unsigned long long page_size;
@@ -80,6 +83,20 @@ static int read_name(pid_t pid, Process *process)
   return read_line(path, process->name, PROCESS_NAME_SIZE);
 }
 
+static void read_owner(Process *process)
+{
+  char path[64];
+  struct stat info;
+
+  snprintf(path, sizeof(path), "/proc/%d", process->pid);
+
+  if (stat(path, &info) == 0)
+  {
+    process->has_uid = true;
+    process->uid = info.st_uid;
+  }
+}
+
 static void read_usage(Process *process)
 {
   char path[64];
@@ -120,6 +137,10 @@ static void read_usage(Process *process)
     else if (field == STAT_STIME_FIELD)
     {
       stime = strtoull(token, NULL, 10);
+    }
+    else if (field == STAT_THREADS_FIELD)
+    {
+      process->thread_count = (int)strtol(token, NULL, 10);
     }
     else if (field == STAT_RSS_FIELD)
     {
@@ -184,6 +205,7 @@ int platform_list_processes(ProcessList *list)
 
       if (read_name(pid, process) == 0)
       {
+        read_owner(process);
         read_usage(process);
         list->count++;
       }
@@ -284,4 +306,27 @@ int platform_read_system(SystemStats *stats)
 
   stats->cpu_count = cpu_count;
   return 0;
+}
+
+int platform_read_command(pid_t pid, char *out, size_t out_size)
+{
+  char path[64];
+  char buffer[COMMAND_SIZE];
+
+  snprintf(path, sizeof(path), "/proc/%d/cmdline", pid);
+
+  FILE *file = fopen(path, "r");
+
+  if (file == NULL)
+  {
+    return -1;
+  }
+
+  size_t length = fread(buffer, 1, sizeof(buffer), file);
+
+  fclose(file);
+
+  int count = command_join(buffer, length, -1, out, out_size);
+
+  return count > 0 ? 0 : -1;
 }

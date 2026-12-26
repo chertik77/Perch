@@ -13,6 +13,9 @@ typedef struct Process
   pid_t pid;
   char name[PROCESS_NAME_SIZE];
   char state;
+  bool has_uid;
+  uid_t uid;
+  int thread_count;
   bool has_usage;
   unsigned long long cpu_time_ns;
   unsigned long long memory_bytes;

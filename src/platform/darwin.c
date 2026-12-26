@@ -3,10 +3,12 @@
 #include <mach/mach_time.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/proc.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
 
+#include "command.h"
 #include "platform/platform.h"
 
 static mach_timebase_info_data_t timebase;
@@ -71,6 +73,8 @@ static int read_name(pid_t pid, Process *process)
 
     snprintf(process->name, sizeof(process->name), "%s", name);
     process->state = state_from_status(info.pbi_status);
+    process->has_uid = true;
+    process->uid = info.pbi_uid;
     return 0;
   }
 
@@ -83,6 +87,8 @@ static int read_name(pid_t pid, Process *process)
   {
     snprintf(process->name, sizeof(process->name), "%s", short_info.pbsi_comm);
     process->state = state_from_status(short_info.pbsi_status);
+    process->has_uid = true;
+    process->uid = short_info.pbsi_uid;
     return 0;
   }
 
@@ -107,6 +113,7 @@ static void read_usage(Process *process)
   process->has_usage = true;
   process->cpu_time_ns = ticks * timebase.numer / timebase.denom;
   process->memory_bytes = task.pti_resident_size;
+  process->thread_count = task.pti_threadnum;
 
   if (process->state == '?')
   {
@@ -210,4 +217,44 @@ int platform_read_system(SystemStats *stats)
   stats->memory_total_bytes = memory_total;
   stats->cpu_count = cpu_count;
   return 0;
+}
+
+int platform_read_command(pid_t pid, char *out, size_t out_size)
+{
+  int mib[3] = {CTL_KERN, KERN_PROCARGS2, pid};
+  size_t size = 0;
+
+  if (sysctl(mib, 3, NULL, &size, NULL, 0) != 0 || size <= sizeof(int))
+  {
+    return -1;
+  }
+
+  char *buffer = malloc(size);
+
+  if (buffer == NULL)
+  {
+    return -1;
+  }
+
+  if (sysctl(mib, 3, buffer, &size, NULL, 0) != 0 || size <= sizeof(int))
+  {
+    free(buffer);
+    return -1;
+  }
+
+  int argc = 0;
+
+  memcpy(&argc, buffer, sizeof(argc));
+
+  size_t offset = sizeof(argc);
+
+  while (offset < size && buffer[offset] != '\0')
+  {
+    offset++;
+  }
+
+  int count = command_join(buffer + offset, size - offset, argc, out, out_size);
+
+  free(buffer);
+  return count > 0 ? 0 : -1;
 }

@@ -1,13 +1,14 @@
 #include "ui/view.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "format.h"
 #include "ui/draw.h"
 #include "ui/theme.h"
 
 #define MIN_WIDTH   80
-#define MIN_HEIGHT  16
+#define MIN_HEIGHT  17
 #define CARDS_Y     3
 #define CARD_HEIGHT 5
 #define TABLE_Y     (CARDS_Y + CARD_HEIGHT + 1)
@@ -515,13 +516,17 @@ static void build_memory_section(const History *history, Section *section)
 
 static void draw_section(const Section *section, int x, int y, int width)
 {
-  draw_text(x, y, width, THEME_MUTED, THEME_BACKGROUND, section->label);
-  draw_text(x + width - draw_text_width(section->value), y, 24,
-            THEME_FOREGROUND | DRAW_BOLD, THEME_BACKGROUND, section->value);
+  int label_width =
+      draw_text(x, y, width, THEME_MUTED, THEME_BACKGROUND, section->label);
+  int value_width = draw_text_width(section->value);
+  int summary_x = x + label_width + 2;
+
+  draw_text_clipped(summary_x, y, x + width - value_width - 2 - summary_x,
+                    THEME_SUBTLE, THEME_BACKGROUND, section->summary);
+  draw_text(x + width - value_width, y, 24, THEME_FOREGROUND | DRAW_BOLD,
+            THEME_BACKGROUND, section->value);
   draw_chart(x, y + 1, width, CHART_ROWS, section->values, section->count,
              section->max, section->color);
-  draw_text(x, y + 1 + CHART_ROWS, width, THEME_SUBTLE, THEME_BACKGROUND,
-            section->summary);
 }
 
 static void draw_detail(const ViewState *state, int width, int height)
@@ -536,24 +541,43 @@ static void draw_detail(const ViewState *state, int width, int height)
   const Process *process = &list->items[state->selected];
   const History *history = &process->history;
   int panel_width = HISTORY_SIZE + 6;
-  int panel_height = 16;
+  int panel_height = 17;
   int x = (width - panel_width) / 2;
   int y = (height - panel_height) / 2;
   int inner = panel_width - 6;
   int left = x + 3;
-  char subtitle[64];
+  char subtitle[96];
+  char span[32];
 
-  snprintf(subtitle, sizeof(subtitle), "PID %d \u00B7 last %d s", process->pid,
+  snprintf(subtitle, sizeof(subtitle), "PID %d \u00B7 user %s", process->pid,
+           state->detail_user);
+
+  if (process->thread_count > 0)
+  {
+    size_t used = strlen(subtitle);
+
+    snprintf(subtitle + used, sizeof(subtitle) - used, " \u00B7 %d %s",
+             process->thread_count,
+             process->thread_count == 1 ? "thread" : "threads");
+  }
+
+  snprintf(span, sizeof(span), "last %d s",
            history->count * HISTORY_INTERVAL_MS / 1000);
 
   draw_dim(THEME_OVERLAY);
   draw_box(x, y, panel_width, panel_height, THEME_DIM);
-  draw_text(left, y + 1, inner - 12, THEME_FOREGROUND | DRAW_BOLD,
-            THEME_BACKGROUND, process->name);
+  draw_text_clipped(left, y + 1, inner - 12, THEME_FOREGROUND | DRAW_BOLD,
+                    THEME_BACKGROUND, process->name);
   draw_status(x + panel_width - 13, y + 1, process->state, THEME_BACKGROUND);
-  draw_text(left, y + 2, inner, THEME_SUBTLE, THEME_BACKGROUND, subtitle);
-  draw_text(x + panel_width - 14, y + panel_height - 1, 12, THEME_SUBTLE,
-            THEME_BACKGROUND, " esc close ");
+  draw_text_clipped(left, y + 2, inner, THEME_SUBTLE, THEME_BACKGROUND,
+                    subtitle);
+  draw_text_clipped(left, y + 3, inner, THEME_MUTED, THEME_BACKGROUND,
+                    state->detail_command);
+  int footer_y = y + panel_height - 2;
+  int hint_width = draw_text_width("esc") + 3 + draw_text_width("close");
+
+  draw_text(left, footer_y, 16, THEME_DIM, THEME_BACKGROUND, span);
+  draw_key_hint(left + inner - hint_width, footer_y, "esc", "close");
 
   if (history->count == 0)
   {
@@ -561,11 +585,11 @@ static void draw_detail(const ViewState *state, int width, int height)
                               ? "Collecting the first samples..."
                               : "No usage data for this process.";
 
-    draw_text(left, y + 4, inner, THEME_MUTED, THEME_BACKGROUND, message);
+    draw_text(left, y + 5, inner, THEME_MUTED, THEME_BACKGROUND, message);
 
     if (!process->has_usage)
     {
-      draw_text(left, y + 5, inner, THEME_SUBTLE, THEME_BACKGROUND,
+      draw_text(left, y + 6, inner, THEME_SUBTLE, THEME_BACKGROUND,
                 "Run with sudo to see processes of other users.");
     }
 
@@ -575,7 +599,7 @@ static void draw_detail(const ViewState *state, int width, int height)
   Section section;
 
   build_cpu_section(history, &section);
-  draw_section(&section, left, y + 4, inner);
+  draw_section(&section, left, y + 5, inner);
   build_memory_section(history, &section);
   draw_section(&section, left, y + 10, inner);
 }

@@ -21,6 +21,9 @@ int draw_text(int x, int y, int max_width, uint32_t foreground,
 
 int draw_text_width(const char *text);
 
+void draw_text_clipped(int x, int y, int max_width, uint32_t foreground,
+                       uint32_t background, const char *text);
+
 void draw_hline(int x, int y, int width, uint32_t color, uint32_t background);
 
 void draw_box(int x, int y, int width, int height, uint32_t border);

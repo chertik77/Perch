@@ -44,10 +44,11 @@ your machine and how much CPU and memory each process uses, on macOS and Linux.
   Every running process with its PID and name, read straight from the
   operating system — `libproc` on macOS and the `/proc` filesystem on Linux.
 
-- **Usage History:**
+- **Usage History and Details:**
   Every process keeps its last 90 seconds of CPU and memory samples in a ring
   buffer carried across refreshes. Press `Enter` for a live panel with charts,
-  average, low and peak values.
+  average, low and peak values, plus the owner, thread count and full command
+  line.
 
 - **Process Control:**
   Pause and resume the selected process, or end it with `SIGTERM` or
@@ -126,7 +127,7 @@ processik | head          # piped output is always a snapshot
 | `↑` `↓` or `j` `k`      | Move the selection                     |
 | `PgUp` `PgDn`           | Move by a page                         |
 | `Home` `End` or `g` `G` | Jump to the first or last process      |
-| `Enter`                 | Show the selected process's history    |
+| `Enter`                 | Show the selected process's details    |
 | `s`                     | Cycle the sort: CPU, memory, PID, name |
 | `p`                     | Pause or resume the selected process   |
 | `x`                     | Terminate the selected process         |
@@ -161,6 +162,8 @@ src/
 ├── sort.c           sorting by CPU, memory, PID or name
 ├── control.c        pausing, resuming and ending processes with signals
 ├── history.c        ring buffer of recent CPU and memory samples
+├── command.c        joining a process's arguments into one line
+├── user.c           user names from user IDs
 ├── table.c          snapshot table output
 ├── format.c         human-readable sizes
 ├── clock.c          monotonic time and sleeping

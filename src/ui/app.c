@@ -14,6 +14,7 @@
 #include "system.h"
 #include "ui/draw.h"
 #include "ui/view.h"
+#include "user.h"
 
 #define FIRST_SAMPLE_NS 1000000000ULL
 #define REFRESH_NS      (HISTORY_INTERVAL_MS * 1000000ULL)
@@ -286,6 +287,36 @@ static void handle_dialog_key(App *app, const struct tb_event *event)
   }
 }
 
+static void refresh_detail(App *app)
+{
+  const Process *process = selected_process(app);
+
+  if (process == NULL || process->pid == app->view.detail_pid)
+  {
+    return;
+  }
+
+  ViewState *view = &app->view;
+
+  view->detail_pid = process->pid;
+
+  if (process->has_uid)
+  {
+    user_name(process->uid, view->detail_user, sizeof(view->detail_user));
+  }
+  else
+  {
+    snprintf(view->detail_user, sizeof(view->detail_user), "unknown");
+  }
+
+  if (platform_read_command(process->pid, view->detail_command,
+                            sizeof(view->detail_command)) != 0)
+  {
+    snprintf(view->detail_command, sizeof(view->detail_command), "[%s]",
+             process->name);
+  }
+}
+
 static void handle_key(App *app, const struct tb_event *event)
 {
   uint32_t ch = event->ch;
@@ -340,6 +371,7 @@ static void handle_key(App *app, const struct tb_event *event)
   else if (key == TB_KEY_ENTER)
   {
     app->view.detail_open = selected_process(app) != NULL;
+    app->view.detail_pid = -1;
   }
   else if (ch == 'p')
   {
@@ -409,6 +441,11 @@ int app_run(SortKey sort_key)
     {
       app.view.notice[0] = '\0';
       app.notice_until = 0;
+    }
+
+    if (app.view.detail_open)
+    {
+      refresh_detail(&app);
     }
 
     view_draw(&app.view);

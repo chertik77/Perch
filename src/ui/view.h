@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 
+#include "command.h"
 #include "process.h"
 #include "sort.h"
 #include "system.h"
@@ -34,6 +35,9 @@ typedef struct ViewState
   bool notice_is_error;
   ViewDialog dialog;
   bool detail_open;
+  pid_t detail_pid;
+  char detail_user[32];
+  char detail_command[COMMAND_SIZE];
 } ViewState;
 
 void view_draw(ViewState *state);
