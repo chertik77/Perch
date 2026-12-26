@@ -11,6 +11,7 @@
 #include "history.h"
 #include "platform/platform.h"
 #include "process.h"
+#include "search.h"
 #include "system.h"
 #include "ui/draw.h"
 #include "ui/view.h"
@@ -93,9 +94,19 @@ static void update_visible(App *app)
 
   for (int i = 0; i < count; i++)
   {
-    view->visible[view->visible_count] = i;
-    view->visible_count++;
+    if (search_matches(&app->processes.items[i], view->query))
+    {
+      view->visible[view->visible_count] = i;
+      view->visible_count++;
+    }
   }
+}
+
+static void apply_query(App *app)
+{
+  update_visible(app);
+  app->view.selected = 0;
+  app->view.scroll = 0;
 }
 
 static const char *error_text(int error)
@@ -339,30 +350,58 @@ static void refresh_detail(App *app)
   }
 }
 
-static void handle_key(App *app, const struct tb_event *event)
+static void handle_search_key(App *app, const struct tb_event *event)
+{
+  ViewState *view = &app->view;
+  size_t length = strlen(view->query);
+  uint32_t ch = event->key == TB_KEY_SPACE ? ' ' : event->ch;
+
+  if (event->key == TB_KEY_ENTER)
+  {
+    view->searching = false;
+  }
+  else if (event->key == TB_KEY_ESC)
+  {
+    view->searching = false;
+    view->query[0] = '\0';
+    apply_query(app);
+  }
+  else if (event->key == TB_KEY_BACKSPACE || event->key == TB_KEY_BACKSPACE2)
+  {
+    if (length > 0)
+    {
+      view->query[length - 1] = '\0';
+      apply_query(app);
+    }
+  }
+  else if (event->key == TB_KEY_ARROW_DOWN)
+  {
+    move_selection(app, 1);
+  }
+  else if (event->key == TB_KEY_ARROW_UP)
+  {
+    move_selection(app, -1);
+  }
+  else if (event->key == TB_KEY_CTRL_C)
+  {
+    app->running = false;
+  }
+  else if (ch >= 32 && ch < 127 && length + 1 < sizeof(view->query))
+  {
+    view->query[length] = (char)ch;
+    view->query[length + 1] = '\0';
+    apply_query(app);
+  }
+}
+
+static bool handle_move_key(App *app, const struct tb_event *event)
 {
   uint32_t ch = event->ch;
   uint16_t key = event->key;
   int page = view_page_size();
+  int all = app->view.visible_count;
 
-  if (app->view.dialog.open)
-  {
-    handle_dialog_key(app, event);
-    return;
-  }
-
-  if (app->view.detail_open &&
-      (ch == 'q' || key == TB_KEY_ESC || key == TB_KEY_ENTER))
-  {
-    app->view.detail_open = false;
-    return;
-  }
-
-  if (ch == 'q' || key == TB_KEY_ESC || key == TB_KEY_CTRL_C)
-  {
-    app->running = false;
-  }
-  else if (ch == 'j' || key == TB_KEY_ARROW_DOWN)
+  if (ch == 'j' || key == TB_KEY_ARROW_DOWN)
   {
     move_selection(app, 1);
   }
@@ -380,11 +419,61 @@ static void handle_key(App *app, const struct tb_event *event)
   }
   else if (ch == 'g' || key == TB_KEY_HOME)
   {
-    move_selection(app, -app->view.visible_count);
+    move_selection(app, -all);
   }
   else if (ch == 'G' || key == TB_KEY_END)
   {
-    move_selection(app, app->view.visible_count);
+    move_selection(app, all);
+  }
+  else
+  {
+    return false;
+  }
+
+  return true;
+}
+
+static void handle_key(App *app, const struct tb_event *event)
+{
+  uint32_t ch = event->ch;
+  uint16_t key = event->key;
+
+  if (app->view.dialog.open)
+  {
+    handle_dialog_key(app, event);
+    return;
+  }
+
+  if (app->view.searching)
+  {
+    handle_search_key(app, event);
+    return;
+  }
+
+  if (app->view.detail_open &&
+      (ch == 'q' || key == TB_KEY_ESC || key == TB_KEY_ENTER))
+  {
+    app->view.detail_open = false;
+    return;
+  }
+
+  if (handle_move_key(app, event))
+  {
+    return;
+  }
+
+  if (key == TB_KEY_ESC && app->view.query[0] != '\0')
+  {
+    app->view.query[0] = '\0';
+    apply_query(app);
+  }
+  else if (ch == 'q' || key == TB_KEY_ESC || key == TB_KEY_CTRL_C)
+  {
+    app->running = false;
+  }
+  else if (ch == '/' && !app->view.detail_open && !app->view.loading)
+  {
+    app->view.searching = true;
   }
   else if (ch == 's')
   {
