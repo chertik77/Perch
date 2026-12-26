@@ -417,12 +417,12 @@ static void draw_table(ViewState *state, int width, int height)
   {
     int index = state->scroll + row;
 
-    if (index >= list->count)
+    if (index >= state->visible_count)
     {
       break;
     }
 
-    draw_row(&list->items[index], &columns, TABLE_Y + 3 + row,
+    draw_row(&list->items[state->visible[index]], &columns, TABLE_Y + 3 + row,
              index == state->selected);
   }
 }
@@ -439,7 +439,7 @@ static void draw_footer(const ViewState *state, int width, int height)
   x += draw_key_hint(x, y, "X", "kill");
   x += draw_key_hint(x, y, "q", "quit");
 
-  if (state->loading || state->processes->count == 0)
+  if (state->loading || state->visible_count == 0)
   {
     return;
   }
@@ -447,7 +447,7 @@ static void draw_footer(const ViewState *state, int width, int height)
   char position[32];
 
   snprintf(position, sizeof(position), "%d / %d", state->selected + 1,
-           state->processes->count);
+           state->visible_count);
 
   int position_x = width - 3 - draw_text_width(position);
 
@@ -533,12 +533,12 @@ static void draw_detail(const ViewState *state, int width, int height)
 {
   const ProcessList *list = state->processes;
 
-  if (state->selected < 0 || state->selected >= list->count)
+  if (state->selected < 0 || state->selected >= state->visible_count)
   {
     return;
   }
 
-  const Process *process = &list->items[state->selected];
+  const Process *process = &list->items[state->visible[state->selected]];
   const History *history = &process->history;
   int panel_width = HISTORY_SIZE + 6;
   int panel_height = 17;

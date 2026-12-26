@@ -23,6 +23,8 @@ typedef struct ViewDialog
 typedef struct ViewState
 {
   const ProcessList *processes;
+  int *visible;
+  int visible_count;
   SystemStats system;
   double cpu_history[VIEW_HISTORY_SIZE];
   int history_count;

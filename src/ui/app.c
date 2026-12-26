@@ -32,40 +32,70 @@ typedef struct App
   pid_t pending_pid;
   ControlAction pending_action;
   char pending_name[PROCESS_NAME_SIZE];
+  int visible_capacity;
   bool running;
 } App;
 
-static pid_t selected_pid(const App *app)
+static Process *selected_process(App *app)
 {
-  const ProcessList *list = &app->processes;
+  const ViewState *view = &app->view;
 
-  if (app->view.selected < 0 || app->view.selected >= list->count)
+  if (view->loading || view->selected < 0 ||
+      view->selected >= view->visible_count)
   {
-    return -1;
+    return NULL;
   }
 
-  return list->items[app->view.selected].pid;
+  return &app->processes.items[view->visible[view->selected]];
 }
 
 static bool select_pid(App *app, pid_t pid)
 {
-  const ProcessList *list = &app->processes;
+  ViewState *view = &app->view;
 
-  for (int i = 0; i < list->count; i++)
+  for (int i = 0; i < view->visible_count; i++)
   {
-    if (list->items[i].pid == pid)
+    if (app->processes.items[view->visible[i]].pid == pid)
     {
-      app->view.selected = i;
+      view->selected = i;
       return true;
     }
   }
 
-  if (app->view.selected >= list->count)
+  if (view->selected >= view->visible_count)
   {
-    app->view.selected = list->count > 0 ? list->count - 1 : 0;
+    view->selected = view->visible_count > 0 ? view->visible_count - 1 : 0;
   }
 
   return false;
+}
+
+static void update_visible(App *app)
+{
+  ViewState *view = &app->view;
+  int count = app->processes.count;
+
+  if (count > app->visible_capacity)
+  {
+    int *grown = realloc(view->visible, (size_t)count * sizeof(int));
+
+    if (grown == NULL)
+    {
+      view->visible_count = 0;
+      return;
+    }
+
+    view->visible = grown;
+    app->visible_capacity = count;
+  }
+
+  view->visible_count = 0;
+
+  for (int i = 0; i < count; i++)
+  {
+    view->visible[view->visible_count] = i;
+    view->visible_count++;
+  }
 }
 
 static const char *error_text(int error)
@@ -104,15 +134,15 @@ static void sample(App *app)
     return;
   }
 
-  pid_t pid = selected_pid(app);
+  const Process *selected = selected_process(app);
+  pid_t pid = selected != NULL ? selected->pid : -1;
   bool first = app->sampled_at == 0;
   bool was_loading = app->view.loading;
   char name[PROCESS_NAME_SIZE] = "";
 
-  if (pid != -1)
+  if (selected != NULL)
   {
-    snprintf(name, sizeof(name), "%s",
-             app->processes.items[app->view.selected].name);
+    snprintf(name, sizeof(name), "%s", selected->name);
   }
 
   if (!first)
@@ -127,6 +157,7 @@ static void sample(App *app)
   app->view.loading = first;
   app->sampled_at = now;
   process_list_sort(&app->processes, app->view.sort_key);
+  update_visible(app);
 
   if (was_loading)
   {
@@ -145,7 +176,7 @@ static void sample(App *app)
 
 static void move_selection(App *app, int delta)
 {
-  int last = app->processes.count - 1;
+  int last = app->view.visible_count - 1;
   int selected = app->view.selected + delta;
 
   if (selected > last)
@@ -165,18 +196,9 @@ static void cycle_sort(App *app)
 {
   app->view.sort_key = sort_key_next(app->view.sort_key);
   process_list_sort(&app->processes, app->view.sort_key);
+  update_visible(app);
   app->view.selected = 0;
   app->view.scroll = 0;
-}
-
-static Process *selected_process(App *app)
-{
-  if (app->view.loading || app->view.selected >= app->processes.count)
-  {
-    return NULL;
-  }
-
-  return &app->processes.items[app->view.selected];
 }
 
 static void toggle_pause(App *app)
@@ -358,11 +380,11 @@ static void handle_key(App *app, const struct tb_event *event)
   }
   else if (ch == 'g' || key == TB_KEY_HOME)
   {
-    move_selection(app, -app->processes.count);
+    move_selection(app, -app->view.visible_count);
   }
   else if (ch == 'G' || key == TB_KEY_END)
   {
-    move_selection(app, app->processes.count);
+    move_selection(app, app->view.visible_count);
   }
   else if (ch == 's')
   {
@@ -461,5 +483,6 @@ int app_run(SortKey sort_key)
 
   tb_shutdown();
   process_list_free(&app.processes);
+  free(app.view.visible);
   return 0;
 }
